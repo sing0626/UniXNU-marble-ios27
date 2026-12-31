@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from target import DEVICE, XNU_16K_DIR, BUILD
 
@@ -48,12 +49,15 @@ def network_core(archive):
                     '-Wl,-mllvm,-inline-threshold=100', '-Wl,-exported_symbols_list,' + str(exports),
                     '-Wl,-object_path_lto,' + str(lto), '-o', str(out / 'linked.o')], cwd=obj, check=True)
     tmp = out / 'core.tmp.a'
-    shutil.copyfile(archive, tmp)
-    members = subprocess.check_output(['xcrun', 'ar', 't', str(tmp)], text=True).splitlines()
-    replaced = [name for name in ('justlto.o', 'version.o', 'lastkerneldataconst.o')
-                if name in members]
-    if replaced:
-        subprocess.run(['xcrun', 'ar', 'd', str(tmp), *replaced], check=True)
-    subprocess.run(['xcrun', 'ar', 'rs', str(tmp), str(lto)], check=True)
+    replaced = {'justlto.o', 'version.o', 'lastkerneldataconst.o'}
+    with tempfile.TemporaryDirectory(dir=out) as td:
+        subprocess.run(['xcrun', 'ar', 'x', str(archive)], cwd=td, check=True)
+        members = sorted(path for path in Path(td).iterdir()
+                         if path.name != '__.SYMDEF' and path.name not in replaced)
+        if tmp.exists():
+            tmp.unlink()
+        subprocess.run(['xcrun', 'ar', 'qc', str(tmp), *map(str, members)], check=True)
+    subprocess.run(['xcrun', 'ar', 'r', str(tmp), str(lto)], check=True)
+    subprocess.run(['xcrun', 'ranlib', str(tmp)], check=True)
     tmp.replace(core)
     return core

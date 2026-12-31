@@ -616,6 +616,66 @@
       "native_symbol": "_lck_rw_gate_close",
       "evidence": "com.apple.filesystems.apfs __DATA_CONST,__auth_got +0x8f0 corresponds to 24B119 reference target 0xfffffff00a20979c (1 matching imports).",
       "original_sha256": "1afb02b63427396d7c28dcdc1e3ffb5c6b2f6f1fc3a3332897f782169b8560c6"
+    },
+    {
+      "original": "0xfffffff00a8a01b0",
+      "native_symbol": "_zone_require_ro",
+      "evidence": "24B119 com.apple.kernel: exact 128B match between _zalloc_ro and _zalloc_ro_mut; verified in kernel.native.macho.",
+      "original_sha256": "607ce24d16937e9d8701d4df7830a28bca6fdddef1d234529d67978ab6ece92b"
+    },
+    {
+      "original": "0xfffffff00a99d8f8",
+      "native_symbol": "_ml_get_max_cpu_number",
+      "evidence": "24B119 com.apple.kernel: exact 16B match between _ml_get_cluster_number_local and _ml_lockdown_handler_register.",
+      "original_sha256": "07839691351d299aad794250e46d571952672338c4027f1b12f9d130bf182549"
+    },
+    {
+      "original": "0xfffffff00a9c5990",
+      "native_symbol": "_crc32",
+      "evidence": "24B119 com.apple.kernel: exact 56B match between _bsd_scale_setup and _random.",
+      "original_sha256": "23a5a429584eef2fca0e58b903610cc0cef6f072de74bf73145caff4fb688e86"
+    },
+    {
+      "original": "0xfffffff00a9c59c8",
+      "native_symbol": "_random",
+      "evidence": "24B119 com.apple.kernel: exact 116B match between _crc32 and _strsep.",
+      "original_sha256": "5ee9ca57643a9e6d20389553fe49018f3d73cea5a88a2b3b24800ba61befe8f5"
+    },
+    {
+      "original": "0xfffffff00a9fda0c",
+      "native_symbol": "_vnode_authorize",
+      "evidence": "24B119 com.apple.kernel: exact 112B match between _vn_authorize_unlink and _vn_authorize_open_existing.",
+      "original_sha256": "e31e59510a15ac4bb0c1ada198e4dd540f3f0c4c7155166aa23d1bd57208eb4b"
+    },
+    {
+      "original": "0xfffffff00aa31d5c",
+      "native_symbol": "_cp_os_version",
+      "evidence": "24B119 com.apple.kernel: sole function between _cp_is_valid_class and _doc_tombstone_get (imported by apfs).",
+      "original_sha256": "4b2b168d647ec6ed335f8f01471d0b094cf190d7c62f876cc4f6d92bfba9bd3c"
+    },
+    {
+      "original": "0xfffffff00ad30908",
+      "native_symbol": "_proc_name",
+      "evidence": "24B119 com.apple.kernel: sole function between _proc_parent and _proc_best_name.",
+      "original_sha256": "d8c2d08685948c98480a321cc3ad5a35694d34a5af2749296c58abcf826deac8"
+    },
+    {
+      "original": "0xfffffff00ad68984",
+      "native_symbol": "_mbuf_copydata",
+      "evidence": "24B119 com.apple.kernel: sole function between _mbuf_concatenate and _mbuf_mclhasreference (imported by AppleUSBDeviceMux).",
+      "original_sha256": "f60b43945f9ff9c0923db636d79e0ba8e4b0de7e260bd0f19a8fa937bdec172d"
+    },
+    {
+      "original": "0xfffffff00aeab1b0",
+      "native_symbol": "__ZN12OSDictionary14iterateObjectsEU13block_pointerFbPK8OSSymbolP8OSObjectE",
+      "evidence": "24B119 com.apple.kernel: confirmed block_pointer overload (add x24, x1, #16) immediately preceding OSIterator::getMetaClass.",
+      "original_sha256": "1f40347ba961d532d8575e8f9b32d5eb89f80fbe604b09695fb793c9de33275e"
+    },
+    {
+      "original": "0xfffffff00a8583d0",
+      "native_symbol": "_sched_enable_acc_rail",
+      "evidence": "24B119 com.apple.kernel: sole function between _sched_perfcontrol_check_oncore_thread_preemption and _sched_disable_acc_rail (imported by ApplePMGR).",
+      "original_sha256": "e7236aaede093c320decf61c88c7cfb52b30395c92769843e648aaf41c8676a0"
     }
   ],
   "data": [
