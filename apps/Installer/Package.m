@@ -97,7 +97,8 @@ static NSString *InstallFailure(NSError *error) {
     return [messages componentsJoinedByString:@"\n"];
 }
 
-NSString *Repack(NSURL *, NSURL *, NSString *);
+NSString *ExtractBundle(NSURL *, NSURL *, NSURL * __autoreleasing *);
+NSString *SignExtractedBundle(NSURL *, NSString *);
 
 static BOOL MissingIdentifier(NSError *error) {
     for (NSUInteger i = 0; error && i < 5; ++i) {
@@ -107,7 +108,7 @@ static BOOL MissingIdentifier(NSError *error) {
     return NO;
 }
 
-static void Submit(NSURL *copy, NSString *bundleID, BOOL retry, InstallResult finish) {
+static void SubmitBundle(NSURL *appURL, NSString *bundleID, BOOL retry, InstallResult finish) {
     @try {
         dlopen("/System/Library/PrivateFrameworks/MobileInstallation.framework/MobileInstallation", RTLD_NOW);
         dlopen("/System/Library/PrivateFrameworks/InstallCoordination.framework/InstallCoordination", RTLD_NOW);
@@ -120,14 +121,13 @@ static void Submit(NSURL *copy, NSString *bundleID, BOOL retry, InstallResult fi
         }
         MIInstallOptions *options = [[optionClass alloc] initWithLegacyOptionsDictionary:
             @{@"ApplicationType":@"User", @"CFBundleIdentifier":bundleID}];
-        [coordinator installApplication:copy consumeSource:!retry options:options
+        [coordinator installApplication:appURL consumeSource:NO options:options
             legacyProgressBlock:nil completion:^(NSString *identifier, NSError *error) {
                 if (retry && MissingIdentifier(error)) {
-                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-                        NSURL *updated = [copy.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"update.ipa"];
-                        NSString *failure = Repack(copy,updated,bundleID);
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                        NSString *failure = SignExtractedBundle(appURL, bundleID);
                         if (failure) finish(failure);
-                        else dispatch_async(dispatch_get_main_queue(), ^{ Submit(updated,bundleID,NO,finish); });
+                        else dispatch_async(dispatch_get_main_queue(), ^{ SubmitBundle(appURL, bundleID, NO, finish); });
                     });
                 } else if (error) finish(InstallFailure(error));
                 else if (identifier.length && ![identifier isEqualToString:bundleID]) finish(@"安装服务返回的应用标识与安装包不一致。");
@@ -136,7 +136,18 @@ static void Submit(NSURL *copy, NSString *bundleID, BOOL retry, InstallResult fi
     } @catch (NSException *ex) { finish(ex.reason ?: ex.name); }
 }
 void InstallPackage(NSURL *copy, NSString *bundleID, InstallResult finish) {
-    Submit(copy,bundleID,YES,finish);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *extracted = [copy.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"Extracted" isDirectory:YES];
+        NSURL *appURL = nil;
+        NSString *failure = ExtractBundle(copy, extracted, &appURL);
+        if (failure || !appURL) {
+            finish(failure ?: @"解压安装包失败。");
+            return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SubmitBundle(appURL, bundleID, YES, finish);
+        });
+    });
 }
 #elif defined(PACKAGE_TEST)
 int main(int argc, const char **argv) {

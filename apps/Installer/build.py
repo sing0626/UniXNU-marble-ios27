@@ -16,8 +16,8 @@ bundle = 'org.unixnu.marble.Installer'
 run = lambda *args: subprocess.run(args, cwd=here, check=True)
 uti = 'com.apple.itunes.ipa'
 info = dict(CFBundleIdentifier=bundle, CFBundleDisplayName='安装器', CFBundleName='Installer',
-    CFBundleExecutable='Installer', CFBundlePackageType='APPL', CFBundleVersion='5',
-    CFBundleShortVersionString='1.2.2', CFBundleDevelopmentRegion='zh_CN', CFBundleInfoDictionaryVersion='6.0',
+    CFBundleExecutable='Installer', CFBundlePackageType='APPL', CFBundleVersion='8',
+    CFBundleShortVersionString='1.2.5', CFBundleDevelopmentRegion='zh_CN', CFBundleInfoDictionaryVersion='6.0',
     MinimumOSVersion='18.0', UIDeviceFamily=[1], LSRequiresIPhoneOS=True, UILaunchScreen={},
     CFBundleSupportedPlatforms=['iPhoneOS'], CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=['Icon'])),
     UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False, UISceneConfigurations={
@@ -28,6 +28,7 @@ info = dict(CFBundleIdentifier=bundle, CFBundleDisplayName='安装器', CFBundle
     UTImportedTypeDeclarations=[dict(UTTypeIdentifier=uti,UTTypeDescription='iOS App Archive',
         UTTypeConformsTo=['public.zip-archive'],UTTypeTagSpecification={'public.filename-extension':['ipa']})])
 rights = {'application-identifier':bundle,
+    'com.apple.private.security.no-sandbox':True,
     'com.apple.private.InstallCoordination.allowed':True,
     'com.apple.private.mobileinstall.allowedSPI':['InstallForLaunchServices'],
     'com.apple.security.exception.mach-lookup.global-name':['com.apple.installcoordinationd','com.apple.mobile.installd']}
@@ -43,7 +44,7 @@ with tempfile.TemporaryDirectory(dir=out) as folder:
     shutil.copytree(lib/'licenses',app/'Licenses')
     run('xcrun','clang','-isysroot',sdk,'-target','arm64-apple-ios' + DEPLOYMENT_TARGET,'-fobjc-arc','-Os',
         '-Wall','-Werror','-framework','UIKit','-framework','UniformTypeIdentifiers','-framework','Foundation',
-        'main.m','Package.m','Repack.m',lib/'ldid-library.o',lib/'libcrypto.a',lib/'libplist.a',
+        'main.m','Staging.m','Package.m','Repack.m',lib/'ldid-library.o',lib/'libcrypto.a',lib/'libplist.a',
         '-lc++','-larchive','-Wl,-dead_strip','-o',app/'Installer')
     run('xcrun','swift',here/'icon.swift',app)
     run('codesign','-f','-s','-','--entitlements',ent,'--generate-entitlement-der',app)

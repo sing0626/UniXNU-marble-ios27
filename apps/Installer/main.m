@@ -3,7 +3,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 NSDictionary *PackageInfo(NSURL *);
-BOOL PackageHasEndRecord(NSURL *);
+NSURL *StagePackage(NSURL *, NSError **);
 void InstallPackage(NSURL *, NSString *, void (^)(NSString *));
 
 @interface Installer : UIViewController <UIDocumentPickerDelegate>
@@ -115,26 +115,14 @@ void InstallPackage(NSURL *, NSString *, void (^)(NSString *));
     BOOL scoped = [url startAccessingSecurityScopedResource];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSFileManager *fm = NSFileManager.defaultManager;
-        NSURL *dir = [fm.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
-        NSURL *copy = [dir URLByAppendingPathComponent:@"install.ipa"];
-        __block NSError *error = nil;
-        if ([fm createDirectoryAtURL:dir withIntermediateDirectories:NO attributes:@{NSFilePosixPermissions:@0755} error:&error]) {
-            NSError *coordError = nil;
-            [[[NSFileCoordinator alloc] initWithFilePresenter:nil] coordinateReadingItemAtURL:url
-                options:0 error:&coordError byAccessor:^(NSURL *source) {
-                    [fm copyItemAtURL:source toURL:copy error:&error];
-                }];
-            if (coordError) error = coordError;
-        }
+        NSError *error = nil;
+        NSURL *copy = StagePackage(url, &error);
+        NSURL *dir = copy.URLByDeletingLastPathComponent;
         if (scoped) [url stopAccessingSecurityScopedResource];
-        if (!error && !PackageHasEndRecord(copy)) {
-            error = [NSError errorWithDomain:@"org.unixnu.marble.Installer" code:1
-                userInfo:@{NSLocalizedDescriptionKey:@"安装包缺少有效的 ZIP 结束记录，文件可能未下载完整。请重新下载后再选择。"}];
-        }
-        NSDictionary *info = error ? nil : PackageInfo(copy);
+        NSDictionary *info = (copy && !error) ? PackageInfo(copy) : nil;
         NSString *size = [NSByteCountFormatter stringFromByteCount:
-            [fm attributesOfItemAtPath:copy.path error:nil].fileSize countStyle:NSByteCountFormatterCountStyleFile];
-        if (!info) [fm removeItemAtURL:dir error:nil];
+            (copy ? [fm attributesOfItemAtPath:copy.path error:nil].fileSize : 0) countStyle:NSByteCountFormatterCountStyleFile];
+        if (!info && dir) [fm removeItemAtURL:dir error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{
             self.busy = NO;
             if (!info) {
