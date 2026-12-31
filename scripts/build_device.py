@@ -563,6 +563,10 @@ def runtime_build(compiler):
     save(runtime/'report.json',info)
 
 def pack():
+    # A worktree build may have another checkout's scripts on sys.path from an
+    # SDK recipe. Resolve this checkout's packer explicitly.
+    sys.path.insert(0, str(DEVICE / 'scripts'))
+    sys.modules.pop('pack_device', None)
     from pack_device import pack as assemble
     assemble(work / 'kernel.release.macho', runtime, OUTPUT)
 
