@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Translate system 0x830-byte SwapEnd payloads to kernel ABI's 0x6e0 layout."""
 import struct
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+LLVM_MC = shutil.which('llvm-mc') or '/opt/homebrew/opt/llvm/bin/llvm-mc'
+LLVM_NM = shutil.which('llvm-nm') or '/opt/homebrew/opt/llvm/bin/llvm-nm'
 
 DISPATCH_ENTRY_VA = 0xfffffff0081bbfd8
 SIZE_OFFSET = 12
@@ -88,14 +91,14 @@ def _emit_stub():
     with tempfile.TemporaryDirectory() as td:
         obj = Path(td) / 'stub.o'
         subprocess.run(
-            ['/opt/homebrew/opt/llvm/bin/llvm-mc', '-triple=arm64e-apple-darwin', '-filetype=obj', '-o', str(obj)],
+            [LLVM_MC, '-triple=arm64e-apple-darwin', '-filetype=obj', '-o', str(obj)],
             input='\n'.join(lines) + '\n',
             text=True,
             capture_output=True,
             check=True,
         )
         raw_obj = obj.read_bytes()
-        syms = subprocess.check_output(['/opt/homebrew/opt/llvm/bin/llvm-nm', '-n', str(obj)], text=True)
+        syms = subprocess.check_output([LLVM_NM, '-n', str(obj)], text=True)
     # Extract __TEXT,__text directly from the Mach-O 64 relocatable object.
     ncmds, _ = struct.unpack_from('<II', raw_obj, 16)
     pos = 32

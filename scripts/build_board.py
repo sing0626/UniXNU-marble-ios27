@@ -45,6 +45,10 @@ def board_sources():
             continue
         if old.stem == 'MarbleCpuPowerProfile':
             source = PKG/'MarbleCpuSleep.c'
+        # These units are compiled explicitly by build_device or returned by
+        # prepare_cellular; their SDK records still point at the old checkout.
+        if old.stem in ('ArmCpu27', 'MarbleExecutableDirectory27', 'coachz_baseband'):
+            continue
         if old.stem.startswith('qbt_'):
             source = SRC/'QcaBluetooth/src'/old.name
         elif old.stem == 'btqca':
@@ -105,6 +109,7 @@ def archive_replace(target, objects):
                 stale.append(alt)
         if stale:
             subprocess.run(['ar', 'd', target, *stale], check=True)
+    objects = list({Path(o).name: o for o in objects}.values())
     subprocess.run(['ar', 'rcs', target, *objects], check=True)
 
 

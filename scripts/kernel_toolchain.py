@@ -4,6 +4,7 @@ import hashlib
 import json
 import shlex
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,6 +17,7 @@ SHARED = DEVICE / 'shared/sources'
 NAME = 'mach.release.bcm2837'
 BASE = XNU_16K_DIR / 'obj/RELEASE_ARM64_BCM2837'
 LINK = BASE / (NAME + '.link')
+LLVM_OBJCOPY = shutil.which('llvm-objcopy') or '/opt/homebrew/opt/llvm/bin/llvm-objcopy'
 
 
 # The SDK records absolute paths from the machine which compiled XNU.
@@ -23,10 +25,12 @@ LINK = BASE / (NAME + '.link')
 _RECIPE = json.loads((ROOT/'marble-boot/obj/MarbleCpu.command.json').read_text())
 _SAVED_ROOT = _RECIPE['directory'].split('/tree/build/')[0]
 _SAVED_WORKSPACE = _SAVED_ROOT.split('/outputs/')[0]
+_SAVED_DEVICE = _RECIPE['directory'].split('/shared/source/out/')[0]
 
 
 def relocate(value):
-    value = value.replace(_SAVED_ROOT, str(ROOT)).replace(_SAVED_WORKSPACE, str(WORKSPACE))
+    value = (value.replace(_SAVED_ROOT, str(ROOT)).replace(_SAVED_DEVICE, str(DEVICE))
+             .replace(_SAVED_WORKSPACE, str(WORKSPACE)))
     old_obj = str(BUILD / 'xnu/ios-release-obj')
     new_obj = str(XNU_16K_DIR / 'obj')
     old_dev_obj = str(BUILD / 'xnu/ios-obj')
@@ -136,7 +140,7 @@ def compile_source(record, override=None, extra=(), late_init=False, audio_slots
             raise RuntimeError(obj.with_suffix('.log').read_text()[:1200])
         stamp.write_text(signature + '\n')
     if is_late:
-        subprocess.run(['/opt/homebrew/opt/llvm/bin/llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+        subprocess.run([LLVM_OBJCOPY, '--remove-section=__DATA,__mod_init_func',
                         '--globalize-symbol=__GLOBAL__sub_I_' + source.name, obj, final_obj], check=True)
         return final_obj
     return obj
