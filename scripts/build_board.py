@@ -29,6 +29,13 @@ INCLUDES = [PKG/'MarblePkg/Include', SRC/'ArmSmmu4K', SRC/'Ath12kWifi/include',
 
 def board_sources():
     subprocess.run([sys.executable, SRC/'QcaBluetooth/tools/prepare-linux.py'], check=True)
+    qbt = SRC/'QcaBluetooth'
+    bluetooth_sources = [
+        PKG/'MarbleBluetooth.cpp', PKG/'MarbleBluetoothFirmware.c',
+        qbt/'src/qbt_core.c', qbt/'src/qbt_linux.c', qbt/'src/qbt_geni.c',
+        qbt/'src/qbt_transport.c', qbt/'out/linux/btqca.c',
+    ]
+    bluetooth_records = dict.fromkeys(source.name for source in bluetooth_sources)
     has_display_helpers = False
     for record in sorted(BOOT.glob('*.command.json')):
         old = Path(json.loads(record.read_text())['source'])
@@ -49,7 +56,12 @@ def board_sources():
             source = PKG/'MarbleCpuSleep.c'
         # These units are compiled explicitly by build_device or returned by
         # prepare_cellular; their SDK records still point at the old checkout.
-        if old.stem in ('ArmCpu27', 'MarbleExecutableDirectory27', 'coachz_baseband'):
+        if old.stem in ('ArmCpu27', 'MarbleExecutableDirectory27', 'coachz_baseband',
+                        'MarbleModem', 'MarbleCodecDevice', 'MarbleIpaFirmware',
+                        'MarbleBluetoothDisabled'):
+            continue
+        if old.name in bluetooth_records:
+            bluetooth_records[old.name] = record
             continue
         if old.stem.startswith('qbt_'):
             source = SRC/'QcaBluetooth/src'/old.name
@@ -63,6 +75,8 @@ def board_sources():
     # Older SDKs ship a prebuilt helper without a compilation record.
     if not has_display_helpers:
         yield None, PKG/'NativeLegacyDisplayHelpers.cpp'
+    for source in bluetooth_sources:
+        yield bluetooth_records[source.name], source
     for name in ('MarblePerfHud.cpp', 'MarbleVrr.cpp', 'MarbleSsc.c', 'MarbleVideoCc.c', 'MarbleAppsSmmu.c', 'MarbleVideoFirmware.c',
                  'MarbleVideo.cpp', 'MarbleVideoToolbox.cpp'):
         yield None, PKG/name
@@ -92,6 +106,8 @@ def compile_unit(pair, cellular, incremental=False):
         flags += ['-DCBS_CHIP_ID=0x001FE0E1u', '-Oz']
     if source.stem.startswith(('MarbleBluetooth', 'qbt_', 'btqca')):
         flags += ['-Oz']
+    if source.stem == 'btqca' and record.stem == 'MarbleMetal.command':
+        flags.append('-Wno-error=sign-compare')
     if source.stem == 'MarbleCodecDevice':
         return k.compile_source(record, source, flags, late_init=True, audio_slots=slots, incremental=incremental)
     if source.stem == 'MarbleBootWatchdog':
@@ -107,6 +123,8 @@ def archive_replace(target, objects):
     if target.is_file():
         members = set(subprocess.check_output(['ar', 't', target], text=True).splitlines())
         stale = []
+        if 'MarbleBluetoothDisabled.o' in members and any(Path(obj).name == 'MarbleBluetooth.o' for obj in objects):
+            stale.append('MarbleBluetoothDisabled.o')
         for obj in objects:
             name = Path(obj).name
             alt = name[:-7] + '.o' if name.endswith('.late.o') else name[:-2] + '.late.o'
