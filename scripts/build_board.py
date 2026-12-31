@@ -29,6 +29,7 @@ INCLUDES = [PKG/'MarblePkg/Include', SRC/'ArmSmmu4K', SRC/'Ath12kWifi/include',
 
 def board_sources():
     subprocess.run([sys.executable, SRC/'QcaBluetooth/tools/prepare-linux.py'], check=True)
+    has_display_helpers = False
     for record in sorted(BOOT.glob('*.command.json')):
         old = Path(json.loads(record.read_text())['source'])
         group = old.parent.name
@@ -40,6 +41,7 @@ def board_sources():
         elif group != 'marble':
             source = SRC/group/old.name
         if old.stem == 'NativeLegacyDisplayHelpers':
+            has_display_helpers = True
             source = PKG/old.name
             yield record, source
             continue
@@ -58,6 +60,9 @@ def board_sources():
         elif group.endswith(('-runtime', '-display', '-ioav')) or old.stem in ('MarbleSurfaceClock', 'MarbleSystemOS', 'MarbleUiPolicy'):
             continue
         yield record, source
+    # Older SDKs ship a prebuilt helper without a compilation record.
+    if not has_display_helpers:
+        yield None, PKG/'NativeLegacyDisplayHelpers.cpp'
     for name in ('MarblePerfHud.cpp', 'MarbleVrr.cpp', 'MarbleSsc.c', 'MarbleVideoCc.c', 'MarbleAppsSmmu.c', 'MarbleVideoFirmware.c',
                  'MarbleVideo.cpp', 'MarbleVideoToolbox.cpp'):
         yield None, PKG/name
