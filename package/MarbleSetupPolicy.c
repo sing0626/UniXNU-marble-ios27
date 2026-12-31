@@ -190,7 +190,7 @@ static int migrateBluetoothCache(proc_t process, user_addr_t scratch)
     unsigned bluetooth = 0;
     if (!PE_parse_boot_argn("bluetooth", &bluetooth, sizeof(bluetooth)) || bluetooth != 1)
         return 0;
-    const char *marker = "/private/var/db/marble-bluetooth-gestalt-v2";
+    const char *marker = "/private/var/db/marble-bluetooth-gestalt-v3";
     int error = exists(marker);
     if (!error) return 0;
     if (error != ENOENT) return error;
@@ -201,7 +201,7 @@ static int migrateBluetoothCache(proc_t process, user_addr_t scratch)
     };
     for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
         char backup[256];
-        snprintf(backup, sizeof(backup), "%s.marble-before-bluetooth-v2", paths[i]);
+        snprintf(backup, sizeof(backup), "%s.marble-before-bluetooth-v3", paths[i]);
         int e = exists(paths[i]);
         if (e == ENOENT) continue;
         if (!e) e = move(process, scratch, paths[i], backup);

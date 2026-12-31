@@ -305,6 +305,15 @@ def pack(kernel, runtime_dir, destination):
     mac[0] = (mac[0] & 0xfe) | 2
     chosen[0]['mac-address-wifi0'] = bytes(mac)
     armio = next(node for node in tree[1] if node[0]['name'] == b'arm-io\0')
+    if 'bluetooth=1' in tokens:
+        bluetooth = next(node[0] for node in armio[1] if node[0]['name'] == b'bluetooth\0')
+        bt_hash = 0xcbf29ce484222325
+        for byte in b'unixnu-bluetooth' + chosen[0]['unique-chip-id']:
+            bt_hash = ((bt_hash ^ byte) * 0x100000001b3) & 0xffffffffffffffff
+        bt_mac = bytearray(bt_hash.to_bytes(8, 'little')[:6])
+        bt_mac[0] = (bt_mac[0] & 0xfe) | 2
+        chosen[0]['mac-address-bluetooth0'] = bluetooth['local-mac-address'] = bytes(bt_mac)
+        product_node[0]['bluetooth'] = product_node[0]['bluetooth-le'] = struct.pack('<I', 1)
     intc=next(node for node in armio[1] if node[0]['name']==b'intc\0')
     intc[0]['firmware-awake']=bytes(4)
     armio[1].append(({'name': b'wlan\0', 'compatible': b'qcom,wcn6855\0', 'status': b'okay\0',
