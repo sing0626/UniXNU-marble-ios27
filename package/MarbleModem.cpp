@@ -6,6 +6,7 @@
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOLocks.h>
+#include <IOKit/IOPlatformExpert.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <mach/kmod.h>
 #include <kern/clock.h>
@@ -946,7 +947,7 @@ int startIpaFirmware(const uint8_t *metadata, size_t bytes, const uint8_t *scrat
 
 int prepareIpaFirmware(bool start = false) {
     constexpr size_t fileBytes = 40856;
-    static const uint8_t expected[32] = { 0x03, 0xa6, 0xab, 0xf6, 0x7c, 0xb1, 0xe4, 0x36, 0xc0, 0xf7, 0x26, 0xa0, 0x12, 0x2c, 0xdb, 0xcd, 0xe0, 0xbf, 0x41, 0x15, 0x96, 0xa5, 0xc7, 0x42, 0xbc, 0xf1, 0x9a, 0x27, 0x61, 0x0f, 0x79, 0x05 };
+    static const uint8_t expected[32] = { 0x29, 0x92, 0x4d, 0x3c, 0xd7, 0x13, 0xce, 0xcf, 0x3e, 0xb9, 0xd5, 0xe8, 0x56, 0xb4, 0x23, 0x3d, 0x24, 0x1e, 0x8c, 0x4f, 0x06, 0xae, 0x2e, 0x21, 0xe2, 0xc8, 0xb9, 0x85, 0x18, 0xd3, 0xcb, 0xf0 };
     static QcomMdtImage image;
     native_ipa_stage_stats[0] = 1;
     FwFile fw = {};
@@ -2254,9 +2255,23 @@ bool bootModem() {
 
 #include "MarbleWan.inc"
 
+void publishModemStatus() {
+    IOService *platform = IOService::getPlatform();
+    if (!platform) return;
+    char status[192];
+    snprintf(status, sizeof(status),
+             "stage=%d error=%d qrtr_services=%d ipa_stage=%d ipa_error=%d online_attempted=%d online_result=%d",
+             native_modem_stats[0], native_modem_stats[1], native_modem_stats[13],
+             native_ipa_stage_stats[0], native_ipa_stage_stats[1],
+             native_radio_online[1], native_radio_online[2]);
+    platform->setProperty("MarbleModemStatus", status);
+}
+
 void modemThread(void *, wait_result_t) {
     thread_set_thread_name(current_thread(), "marble-modem");
-    if (!bootModem()) return;
+    const bool booted = bootModem();
+    publishModemStatus();
+    if (!booted) return;
     if (native_xigua_fwopen[0]==4) bbWatchStart();
     uint64_t lastReport = mach_absolute_time();
     unsigned seconds = 0, earlySamples = 0;
@@ -2271,6 +2286,7 @@ void modemThread(void *, wait_result_t) {
             dropGlinkTx();
             bbWatchStop();
             fail(StQrtr,-EIO);
+            publishModemStatus();
             return;
         }
         mft_poll();
@@ -2298,6 +2314,7 @@ void modemThread(void *, wait_result_t) {
             if (seconds>=90) bbWatchStop();
             if ((native_ipa_stage_stats[0] || native_radio_online[0]) && (seconds <= 180 || native_xigua_wan[0])) queryRadio();
             if (gBasebandConfigured) coachz_baseband_report(seconds);
+            publishModemStatus();
         } else if (native_ipa_notify[0] && earlySamples<16 && radioPeers[1].port &&
                    (!native_xigua_uim[2] || msTransition())) {
             uint64_t elapsed=0;

@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-enum { MftMaxBlock=7680, MftMaxWindow=4, MftIndexBytes=69736, MftFileCount=415,
-       MftPackBytes=47992244, MftRecordBytes=168, MftSessions=4 };
+enum { MftMaxBlock=7680, MftMaxWindow=4, MftIndexBytes=69568, MftFileCount=414,
+       MftPackBytes=47587956, MftRecordBytes=168, MftSessions=4 };
 struct MftRequest {
     char name[128];
     uint32_t block, window, timeout, size, seek, present;
