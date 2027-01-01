@@ -209,6 +209,32 @@ static bool launch_services_executable(const char *path)
     return !strcmp(path, "/usr/libexec/lsd");
 }
 
+/* iauth (tiann/iauth) Apple Account compatibility layer. Match on the
+ * executable basename so framework-resident daemons (AuthKit.framework/akd,
+ * Accounts.framework/accountsd, AppStoreDaemon.framework/Support/appstored)
+ * are covered regardless of their install prefix. Injected via
+ * DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib. */
+static bool iauth_executable(const char *path)
+{
+    const char *base = path;
+    for (const char *p = path; *p; ++p) {
+        if (*p == '/') base = p + 1;
+    }
+    static const char *const kNames[] = {
+        "akd", "accountsd", "appleaccountd", "cdpd", "cloudd", "apsd",
+        "ind", "identityservicesd", "familycircled", "mobileactivationd",
+        "appstored", "installd", "amsaccountsd", "itunesstored", "amsengagementd",
+        "storekitd", "jetpackassetd", "weatherd",
+        "Preferences", "AppStore", "AuthKitUIService",
+        "AuthenticationServicesUI", "AuthorizationPromptService",
+        "MobileStore", "Weather", "Stocks", "Music",
+    };
+    for (unsigned i = 0; i < sizeof(kNames) / sizeof(kNames[0]); ++i) {
+        if (!strcmp(base, kNames[i])) return true;
+    }
+    return false;
+}
+
 int native_marble_ui_dyld_policy(proc_t process, int call, user_addr_t argument, int error)
 {
     if (error || call != 0x5a || !csproc_get_platform_binary(process)) return error;
@@ -218,7 +244,7 @@ int native_marble_ui_dyld_policy(proc_t process, int call, user_addr_t argument,
     int length = sizeof(path);
     int path_error = vn_getpath(executable, path, &length);
     vnode_put(executable);
-    if (path_error || (!phone_ui_executable(path) && !appsync_executable(path) && !launch_services_executable(path))) return error;
+    if (path_error || (!phone_ui_executable(path) && !appsync_executable(path) && !launch_services_executable(path) && !iauth_executable(path))) return error;
     struct {uint64_t input; user_addr_t output;} request;
     uint64_t flags = 0;
     if (copyin(argument, &request, sizeof(request)) || copyin(request.output, &flags, sizeof(flags))) return error;
@@ -244,8 +270,10 @@ const char *native_marble_ui_environment(vnode_t executable)
         return "FEATUREFLAGS_DISABLED=CoreLocation/CLAutoCohort";
     // Use WiFiKit's CoreWiFi monitor for the primary Settings list. It
     // updates the display name and power state together on the main actor.
+    // Keep the feature flag and add AuthCompat for the Apple Account layer
+    // (Preferences matches iauth_executable by basename).
     if (!strcmp(path, "/Applications/Preferences.app/Preferences"))
-        return "FEATUREFLAGS_ENABLED=WiFiKit/WiFiUIStatus";
+        return "DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib";
     if (launch_services_executable(path))
         return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleSystemContent.dylib";
     if (power_thread_profile(path))
@@ -257,12 +285,20 @@ const char *native_marble_ui_environment(vnode_t executable)
     }
     if (!strcmp(path, "/usr/libexec/driverkitd"))
         return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleExecutablePath.dylib";
-    bool layout = phone_ui_executable(path), appsync = appsync_executable(path);
-    if (!layout && !appsync) return NULL;
-    IOLog("MarbleUI environment path=%s\n", path);
+    bool layout = phone_ui_executable(path), appsync = appsync_executable(path), iauth = iauth_executable(path);
+    if (!layout && !appsync && !iauth) return NULL;
+    IOLog("MarbleUI environment path=%s iauth=%d\n", path, iauth);
+    if (appsync && iauth) {
+        return layout ? "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/UniXNUAppSync.dylib:/usr/lib/AuthCompat.dylib" :
+            "DYLD_INSERT_LIBRARIES=/usr/lib/UniXNUAppSync.dylib:/usr/lib/AuthCompat.dylib";
+    }
     if (appsync) {
         return layout ? "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/UniXNUAppSync.dylib" :
             "DYLD_INSERT_LIBRARIES=/usr/lib/UniXNUAppSync.dylib";
     }
+    if (layout && iauth)
+        return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/AuthCompat.dylib";
+    if (iauth)
+        return "DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib";
     return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib";
 }

@@ -81,7 +81,7 @@
  
 --- /dev/null
 +++ b/bsd/kern/appsync_trust.inc
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,161 @@
 +/* User applications acquire boot-lifetime trust when XNU loads their signature.
 + * Call only with the CDHash/hash type from cs_blob_init_validated, never user data.
 + * The original AMFI and VM page-hash checks still run after this registration. */
@@ -102,6 +102,11 @@
 +	if (strnstr(part, "/../", strlen(part)) || strnstr(part, "/./", strlen(part))) {
 +		return false;
 +	}
++	/* Rootless /var/jb bootstrap: XNU trusts its ad-hoc code on demand,
++	 * the same way appsync trusts user application bundles. */
++	if (strncmp(part, "jb/", 3) == 0) {
++		return true;
++	}
 +	const char *end;
 +	while ((end = strchr(part, '/')) != NULL) {
 +		if (end - part > 4 && memcmp(end - 4, ".app", 4) == 0 && end[1]) {
@@ -112,16 +117,59 @@
 +	return false;
 +}
 +
++/* Descendants of an explicit rootless bootstrap root. */
++static bool
++appsync_bootstrap_code_path(const char *path)
++{
++	static const char * const roots[] = {
++		"/private/var/jb.app/",
++		"/var/jb.app/",
++		"/private/var/jb/",
++		"/var/jb/",
++	};
++	size_t i;
++
++	if (path == NULL) {
++		return false;
++	}
++	for (i = 0; i < sizeof(roots) / sizeof(roots[0]); ++i) {
++		size_t length = strlen(roots[i]);
++		if (strncmp(path, roots[i], length) == 0 && path[length] != '\0') {
++			return true;
++		}
++	}
++	return false;
++}
++
++/* Trust admission and exec classification are deliberately separate.
++ * Returning false here only stops the exec hook from clearing its platform
++ * result. It does not grant platform status or bypass any MAC check. */
++static bool
++appsync_exec_user_code_path(const char *path, uint32_t root_enabled)
++{
++	if (!appsync_user_code_path(path)) {
++		return false;
++	}
++	if (root_enabled == 1 && appsync_bootstrap_code_path(path)) {
++		return false;
++	}
++	return true;
++}
++
 +/* True when appsync is enabled and path is a user application .app under /var.
 + * Used to keep such apps from being treated as platform binaries: they are
 + * trust-cached only so their ad-hoc signature validates, exactly as a real
-+ * third-party app would run. */
++ * third-party app would run. With the single-character boot argument j=1,
++ * bootstrap descendants keep their existing exec classification instead. */
 +bool
 +appsync_is_user_code(const char *path)
 +{
 +	uint32_t enabled = 0;
++	uint32_t root_enabled = 0;
++
 +	PE_parse_boot_argn("appsync", &enabled, sizeof(enabled));
-+	return enabled == 1 && appsync_user_code_path(path);
++	PE_parse_boot_argn("j", &root_enabled, sizeof(root_enabled));
++	return enabled == 1 && appsync_exec_user_code_path(path, root_enabled);
 +}
 +
 +kern_return_t
@@ -185,10 +233,12 @@
 +		kfree_data(bytes, size);
 +		kfree_type(TrustCache_t, cache);
 +	} else {
-+		printf("[appsync-trust] loaded user code %s\n", path);
++		/* Fixed classification only; never log paths or identifiers. */
++		printf("[appsync-trust] user code trusted jb=%u\n",
++		    appsync_bootstrap_code_path(path) ? 1 : 0);
 +	}
 +	if (result != KERN_SUCCESS) {
-+		printf("[appsync-trust] registration failed %d for %s\n", result, path);
++		printf("[appsync-trust] registration failed %d\n", result);
 +	}
 +	return result;
 +#endif

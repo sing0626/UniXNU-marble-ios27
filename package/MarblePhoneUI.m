@@ -101,7 +101,7 @@ enum {
 static unsigned installedRadii;
 static unsigned installedIconSizes;
 static unsigned installedDisplayZoom;
-static IMP origSplitNormalIconSize, origSplitExpandedIconSize;
+static IMP origSplitNormalIconSize, origSplitExpandedIconSize, origDualCellularSetIconSize;
 static IMP origDisplayZoomModeSize, origCurrentDisplayZoomMode;
 
 // marble 1080x2400 panel metrics mapped onto the 393x852 @ 3x logical canvas:
@@ -397,27 +397,53 @@ static long marbleSplitIconSize(id object, SEL selector)
     return (scale > 0.0 && scale <= 2.5 && size == 1) ? 11 : size;
 }
 
+static void marbleDualCellularSetIconSize(id object, SEL selector, long size)
+{
+    // On 24C101, STUIStatusBarCellularSmallSignalView returns 0.0 height and
+    // 0.0 corner radius for iconSize=11..17, making the Dual-SIM top bar row
+    // invisible when marbleSplitIconSize remaps 1 -> 11 on 2x scale.
+    // Map iconSize=11 -> 9 on DualCellularSignalView so both top rising bars
+    // and bottom dots use coherent iconSize=9 metrics (FlatSignal height 4.0).
+    double scale = mainScreenScale();
+    if (scale > 0.0 && scale <= 2.5 && size == 11) size = 9;
+    if (origDualCellularSetIconSize)
+        ((void (*)(id, SEL, long))origDualCellularSetIconSize)(object, selector, size);
+}
+
 static void installSplitIconSizes(void)
 {
-    if (installedIconSizes == 3) return;
+    if (installedIconSizes == 7) return;
     Class split = objc_lookUpClass("STUIStatusBarVisualProvider_Split");
-    if (!split) return;
-    if (!(installedIconSizes & 1)) {
-        Method m = class_getInstanceMethod(split, sel_registerName("normalIconSize"));
-        if (signature(m, 'q', 0, "")) {
-            IMP cur = method_getImplementation(m);
-            if (cur != (IMP)marbleSplitIconSize) origSplitNormalIconSize = cur;
-            method_setImplementation(m, (IMP)marbleSplitIconSize);
-            installedIconSizes |= 1;
+    if (split) {
+        if (!(installedIconSizes & 1)) {
+            Method m = class_getInstanceMethod(split, sel_registerName("normalIconSize"));
+            if (signature(m, 'q', 0, "")) {
+                IMP cur = method_getImplementation(m);
+                if (cur != (IMP)marbleSplitIconSize) origSplitNormalIconSize = cur;
+                method_setImplementation(m, (IMP)marbleSplitIconSize);
+                installedIconSizes |= 1;
+            }
+        }
+        if (!(installedIconSizes & 2)) {
+            Method m = class_getInstanceMethod(split, sel_registerName("expandedIconSize"));
+            if (signature(m, 'q', 0, "")) {
+                IMP cur = method_getImplementation(m);
+                if (cur != (IMP)marbleSplitIconSize) origSplitExpandedIconSize = cur;
+                method_setImplementation(m, (IMP)marbleSplitIconSize);
+                installedIconSizes |= 2;
+            }
         }
     }
-    if (!(installedIconSizes & 2)) {
-        Method m = class_getInstanceMethod(split, sel_registerName("expandedIconSize"));
-        if (signature(m, 'q', 0, "")) {
-            IMP cur = method_getImplementation(m);
-            if (cur != (IMP)marbleSplitIconSize) origSplitExpandedIconSize = cur;
-            method_setImplementation(m, (IMP)marbleSplitIconSize);
-            installedIconSizes |= 2;
+    if (!(installedIconSizes & 4)) {
+        Class dual = objc_lookUpClass("STUIStatusBarDualCellularSignalView");
+        if (dual) {
+            Method m = class_getInstanceMethod(dual, sel_registerName("setIconSize:"));
+            if (signature(m, 'v', 1, "q")) {
+                IMP cur = method_getImplementation(m);
+                if (cur != (IMP)marbleDualCellularSetIconSize) origDualCellularSetIconSize = cur;
+                method_setImplementation(m, (IMP)marbleDualCellularSetIconSize);
+                installedIconSizes |= 4;
+            }
         }
     }
 }
