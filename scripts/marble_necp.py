@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from target import DEVICE, XNU_16K_DIR, BUILD
+from kernel_toolchain import relocate
 
 
 def _compile_patched(out, src, patch, record, name):
@@ -13,10 +14,10 @@ def _compile_patched(out, src, patch, record, name):
     subprocess.run(['patch', '-s', '-F0', str(source), str(patch)], check=True)
     obj = out / (Path(name).stem + '.o')
     cmd = json.loads(record.read_text().strip().rstrip(','))
-    args = list(cmd['arguments'])
-    args[args.index(cmd['file'])] = str(source)
+    args = [relocate(arg) for arg in cmd['arguments']]
+    args[args.index(relocate(cmd['file']))] = str(source)
     args[args.index('-o') + 1] = str(obj)
-    subprocess.run(args + ['-iquote', str(src.parent)], cwd=cmd['directory'], check=True)
+    subprocess.run(args + ['-iquote', str(src.parent)], cwd=relocate(cmd['directory']), check=True)
     return obj
 
 
@@ -54,33 +55,33 @@ def network_core(archive):
     # changing appsync_trust.inc alone would otherwise reuse stale kernel code.
     trust_obj = out / 'kern_trustcache.o'
     trust_cmd = json.loads(trust_rec.read_text().strip().rstrip(','))
-    trust_args = list(trust_cmd['arguments'])
-    trust_args[trust_args.index(trust_cmd['file'])] = str(trust_src)
+    trust_args = [relocate(arg) for arg in trust_cmd['arguments']]
+    trust_args[trust_args.index(relocate(trust_cmd['file']))] = str(trust_src)
     trust_args[trust_args.index('-o') + 1] = str(trust_obj)
-    subprocess.run(trust_args, cwd=trust_cmd['directory'], check=True)
+    subprocess.run(trust_args, cwd=relocate(trust_cmd['directory']), check=True)
     # The exec-time MAC label carve-out lives in kern_exec.c; compile it here
     # and substitute the fresh object so the LTO merge carries the change.
     exec_obj = out / 'kern_exec.o'
     exec_cmd = json.loads(exec_rec.read_text().strip().rstrip(','))
-    exec_args = list(exec_cmd['arguments'])
-    exec_args[exec_args.index(exec_cmd['file'])] = str(exec_src)
+    exec_args = [relocate(arg) for arg in exec_cmd['arguments']]
+    exec_args[exec_args.index(relocate(exec_cmd['file']))] = str(exec_src)
     exec_args[exec_args.index('-o') + 1] = str(exec_obj)
-    subprocess.run(exec_args, cwd=exec_cmd['directory'], check=True)
+    subprocess.run(exec_args, cwd=relocate(exec_cmd['directory']), check=True)
     # The executable-mapping carve-out lives in security/mac_file.c.
     mac_obj = out / 'mac_file.o'
     mac_cmd = json.loads(mac_rec.read_text().strip().rstrip(','))
-    mac_args = list(mac_cmd['arguments'])
-    mac_args[mac_args.index(mac_cmd['file'])] = str(mac_src)
+    mac_args = [relocate(arg) for arg in mac_cmd['arguments']]
+    mac_args[mac_args.index(relocate(mac_cmd['file']))] = str(mac_src)
     mac_args[mac_args.index('-o') + 1] = str(mac_obj)
-    subprocess.run(mac_args, cwd=mac_cmd['directory'], check=True)
+    subprocess.run(mac_args, cwd=relocate(mac_cmd['directory']), check=True)
     # The exec carve-out lives in security/mac_vfs.c.
     vfs_obj = out / 'mac_vfs.o'
     vfs_cmd = json.loads(vfs_rec.read_text().strip().rstrip(','))
-    vfs_args = list(vfs_cmd['arguments'])
-    vfs_args[vfs_args.index(vfs_cmd['file'])] = str(vfs_src)
+    vfs_args = [relocate(arg) for arg in vfs_cmd['arguments']]
+    vfs_args[vfs_args.index(relocate(vfs_cmd['file']))] = str(vfs_src)
     vfs_args[vfs_args.index('-o') + 1] = str(vfs_obj)
-    subprocess.run(vfs_args, cwd=vfs_cmd['directory'], check=True)
-    files = filelist.read_text().splitlines()
+    subprocess.run(vfs_args, cwd=relocate(vfs_cmd['directory']), check=True)
+    files = [relocate(line) for line in filelist.read_text().splitlines()]
     trust_input = str(trust_rec.with_suffix(''))
     if files.count(trust_input) != 1:
         raise ValueError('Expected exactly one kern_trustcache LTO input')

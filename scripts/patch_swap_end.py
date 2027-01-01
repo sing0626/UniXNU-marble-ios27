@@ -143,7 +143,7 @@ def _emit_stub():
 
 
 def patch_swap_end(path):
-    sys.path.insert(0, str(REPO / 'shared/sources/XnuPrelink'))
+    sys.path.insert(0, str(REPO / 'drivers/XnuPrelink'))
     from kc_image import Image
     path = Path(path)
     raw = bytearray(path.read_bytes())

@@ -40,7 +40,7 @@ def main():
     if (not report.get('mapping_complete') or report.get('missing') or report.get('stubbed')
             or report.get('allow_missing') or not report.get('candidate_written')):
         raise ValueError('Select the complete board fileset for panic/USB instrumentation')
-    sys.path.insert(0, str(DEVICE / 'shared/sources/XnuPrelink'))
+    sys.path.insert(0, str(DEVICE / 'drivers/XnuPrelink'))
     from kc_image import Image
     collection = Image(kernel.read_bytes())
     offset = collection.entries['com.apple.kernel'][1] if collection.entries else 0
@@ -69,7 +69,7 @@ def main():
     subprocess.run([sys.executable, str(DEVICE / 'scripts/patch-xnu-entry-probe.py'), str(output),
                     '--panic-screen', '--no-reset', '--panic-only'], env=env, check=True)
     # The source crypto POST hashes executable bytes; seal this instrumented copy.
-    subprocess.run([sys.executable, str(DEVICE / 'shared/source/scripts/seal-source-crypto-kernel.py'),
+    subprocess.run([sys.executable, str(DEVICE / 'kits/UniXNU/scripts/seal-source-crypto-kernel.py'),
                     str(output)], env=env, check=True)
     record = {'target': 'kernel', 'source_kernel': str(kernel), 'source_sha256': original,
               'debug_kernel': str(output), 'debug_sha256': sha(output), 'automatic_reset': False,

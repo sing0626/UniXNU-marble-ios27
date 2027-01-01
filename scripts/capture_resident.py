@@ -142,7 +142,7 @@ def capture_data(memory, symbols, output):
 
 def kernel_symbols(kernel, tools=None):
     if tools is None:
-        vendored = Path(__file__).resolve().parents[1] / 'shared/sources/XnuPrelink'
+        vendored = Path(__file__).resolve().parents[1] / 'drivers/XnuPrelink'
         tools = next((parent / 'XnuPrelink' for parent in kernel.parents
                       if (parent / 'XnuPrelink/kc_image.py').is_file()), vendored)
     else:

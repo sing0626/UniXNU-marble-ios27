@@ -12,6 +12,7 @@ from root_control import RootUsb
 from root_ui import memory_for
 from capture_resident import kernel_symbols, capture_processes
 
+from target import BUILD
 DEVICE = Path(__file__).resolve().parents[1]
 RUNTIME_FIELDS = ('ready', 'opens', 'writes', 'frames', 'loud_frames', 'queued_segments', 'consumed_segments',
     'hardware_starts', 'hardware_stops', 'rejected_packets', 'last_error', 'peak_pcm', 'queue_high_water',
@@ -152,7 +153,7 @@ def decode_audio_probe(p):
 
 def capture(kernel, output, plugin=None, probe=None):
     output.mkdir(parents=True, exist_ok=True)
-    symbols = kernel_symbols(kernel, DEVICE / 'shared/sources/XnuPrelink')
+    symbols = kernel_symbols(kernel, DEVICE / 'drivers/XnuPrelink')
     report = {'captured_at': datetime.now().astimezone().isoformat(), 'kernel': str(kernel),
         'kernel_sha256': hashlib.sha256(kernel.read_bytes()).hexdigest()}
     with (Path(tempfile.gettempdir()) / 'marble-rootstage-observer.lock').open('w') as lock:
@@ -182,7 +183,7 @@ def capture(kernel, output, plugin=None, probe=None):
             (output / 'kernel.log').write_bytes(log)
             (output / 'haptics.log').write_text('\n'.join(line[:2000] for line in log.decode(errors='replace').splitlines()
                 if any(word in line.lower() for word in ('haptic', 'actuator', 'virtualaudio', 'audiomxd')))+'\n')
-            layout = json.loads((DEVICE.parents[1] / 'outputs/UniXNU_marble/build/kernel/kernel.layout.json').read_text())
+            layout = json.loads((BUILD / 'kernel/kernel.layout.json').read_text())
             processes = capture_processes(memory, symbols, layout['proc'])
             (output / 'processes.json').write_text(json.dumps(processes, indent=2)+'\n')
             report['audio_processes'] = [p for p in processes if any(word in p['name'].lower()

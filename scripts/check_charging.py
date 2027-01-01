@@ -5,7 +5,8 @@ import subprocess
 
 board = Path(__file__).resolve().parents[1]
 source = board / 'package'
-out = board.parent / 'UniXNU/build/marble-charging/tests'
+from target import BUILD
+out = BUILD / 'host-tests/charging'
 out.mkdir(parents=True, exist_ok=True)
 for name, modules in (
     ('transport', ['QcomSmem', 'QcomSmp2p', 'QcomGlink', 'QcomQmp', 'QcomRpmh', 'QcomMdt']),

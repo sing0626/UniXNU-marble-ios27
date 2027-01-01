@@ -1,0 +1,59 @@
+# Paths relative to MARBLE_INPUTS. One required file or directory per line.
+# Device installation
+identity.adt
+board.json
+# Board SDK and 16 KiB kernel build tree
+sdk/marble-boot/obj/MarbleCpu.command.json
+sdk/marble-storage/obj/MarbleUfs.command.json
+sdk/marble-storage/generated/IOBlockStorageDevice.cpp
+sdk/marble-gpu/obj/MarbleAdreno.command.json
+sdk/sensor-work/registry/vendor.bin
+sdk/kernelcache.decompressed
+sdk/board-release.exports
+sdk/tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf
+sdk/tree/build/corecrypto-2023/libcorecrypto_kernel_noasm-namespaced.a
+sdk/tree/build/libpthread-kernel/libpthread_kernel.a
+sdk/tree/.cache/fakeroot/usr/local/lib/kernel/libfirehose_kernel.a
+sdk/tree/scripts/build-boot-runtime.py
+xnu-16k/source/bsd/net/necp.c
+xnu-16k/source/osfmk/kern/sched_clutch.c
+xnu-16k/obj/RELEASE_ARM64_BCM2837/.LDFLAGS
+xnu-16k/obj/RELEASE_ARM64_BCM2837/ltolink.filelist
+xnu-16k/obj/RELEASE_ARM64_BCM2837/nonlto.o
+xnu-16k/obj/RELEASE_ARM64_BCM2837/justlto_all.exp
+xnu-16k/obj/RELEASE_ARM64_BCM2837/bsd/RELEASE/necp.o.json
+xnu-16k/obj/RELEASE_ARM64_BCM2837/osfmk/RELEASE/sched_clutch.o.json
+xnu-16k/obj/RELEASE_ARM64_BCM2837/mach.release.bcm2837.link/mach.release.bcm2837.a
+xnu-16k/obj/RELEASE_ARM64_BCM2837/mach.release.bcm2837.link/mach.release.bcm2837.linkarchives
+kernel/libArmCpu.a
+kernel/libArmDTPlatform.a
+kernel/libMarbleBoot.a
+kernel/libMarbleGpu.a
+kernel/libMarbleStorage.a
+# Restore images and trust caches are enumerated by profiles/system.json
+system/os/System/Library/xpc/launchd.plist
+system/os/System/Library/Frameworks/QuartzCore.framework/default.metallib
+system/os/usr/sbin/bluetoothd
+system/libraries.json
+runtime/runtime.gpuaddon
+runtime/owner.trustcache
+runtime/report.json
+mesa-source/include/
+mesa-build/src/
+mesa-host/src/
+# UEFI, DSP, voice and wireless
+firmware/uefi/SILICIUM_UEFI.fd
+firmware/uefi/UniXNU.efi
+firmware/uefi/DarwinBoot.efi
+firmware/uefi/MarbleBootstrap.efi
+firmware/adsp2.mbn
+firmware/slpi2.mbn
+firmware/qca/
+firmware/ath11k/WCN6855/hw2.1/amss.bin
+firmware/ath11k/WCN6855/hw2.1/board-2.bin
+firmware/ath11k/WCN6855/hw2.1/m3.bin
+firmware/ath11k/WCN6855/hw2.1/regdb.bin
+voice/packs/single.pack
+voice/packs/dual.pack
+voice/packs/rve.pack
+voice/vendor_acdb/Forte_acdb_cal.acdb

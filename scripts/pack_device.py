@@ -15,12 +15,12 @@ import zlib
 from adt import read_adt, write_adt
 from build_pac_uefi import pack_boot_image
 from target import (BOARD, BUILD, DEVICE, IMAGE, INPUTS, KERNEL, STORAGE, SYSTEM,
-                    WORKSPACE, digest, save, storage)
+                    digest, save, storage)
 from marble_display_geometry import display_geometry, display_layout
 
 
 def original_apple_adt(root, profile):
-    sys.path.insert(0, str(DEVICE / 'shared/source/scripts'))
+    sys.path.insert(0, str(DEVICE / 'kits/UniXNU/scripts'))
     from unixnu.ipsw import im4p_payload
     name = next(name for name in profile['ipsw']['sha256'] if name.startswith('DeviceTree.'))
     path = root / 'ipsw' / name
@@ -28,7 +28,7 @@ def original_apple_adt(root, profile):
         raise ValueError('Target Apple device tree differs from its pinned digest')
     data = im4p_payload(path.read_bytes())
     if data.startswith((b'bvx2', b'bvxn', b'bvx-')):
-        packed, decoded = root / 'apple.adt.lzfse', root / 'apple.adt'
+        packed, decoded = BUILD / 'apple.adt.lzfse', BUILD / 'apple.adt'
         packed.write_bytes(data)
         subprocess.run(['/usr/bin/compression_tool', '-decode', '-a', 'lzfse', '-i', str(packed),
                         '-o', str(decoded)], check=True)
@@ -102,7 +102,7 @@ def pack(kernel, runtime_dir, destination):
     slpi = INPUTS / 'firmware/slpi2.mbn'
     binaries = INPUTS / 'firmware/uefi'
     out.mkdir(parents=True, exist_ok=True)
-    sys.path.insert(0, str(DEVICE / 'shared/source/scripts'))
+    sys.path.insert(0, str(DEVICE / 'kits/UniXNU/scripts'))
     from unixnu.profiles import merge
     board = tomllib.loads((DEVICE / 'board.toml').read_text())
     profile = deepcopy(KERNEL)
@@ -133,7 +133,7 @@ def pack(kernel, runtime_dir, destination):
         raise ValueError('Runtime addon exceeds the selected loader capacity')
     data_profile = storage()
     metadata = dict(logical_bytes=data_profile['data_logical_bytes'], volume_uuid=data_profile['data_volume_uuid'])
-    sys.path.insert(0, str(DEVICE / 'shared/sources/XnuPrelink'))
+    sys.path.insert(0, str(DEVICE / 'drivers/XnuPrelink'))
     from kc_image import Image
     collection = Image(kernel.read_bytes())
     member = Image(collection.data, collection.entries['com.apple.kernel'][1])
@@ -181,14 +181,16 @@ def pack(kernel, runtime_dir, destination):
     for cache in caches:
         if digest(cache) != profile['ipsw']['sha256'][cache.name]:
             raise ValueError('Original target trust cache differs: ' + cache.name)
-    subprocess.run([sys.executable, str(DEVICE / 'shared/source/scripts/bundle-ipsw-trust.py'),
+    subprocess.run([sys.executable, str(DEVICE / 'kits/UniXNU/scripts/bundle-ipsw-trust.py'),
                     str(payloads / 'kernel.macho.trustcache'), *map(str, caches), str(owner)], check=True)
+    # The bundler's host paths belong in build reports, outside the boot volume.
+    (payloads / 'kernel.macho.trustcache.json').replace(out / 'kernel.macho.trustcache.json')
     tree, _ = read_adt((INPUTS / 'identity.adt').read_bytes())
     chosen = next(node[0] for node in tree[1] if node[0]['name'] == b'chosen\0')
     identity = f'{int.from_bytes(chosen["unique-chip-id"], "little"):x}'
     if not identity:
         raise ValueError('Missing device identity')
-    sys.path.insert(0, str(DEVICE / 'shared/source/scripts'))
+    sys.path.insert(0, str(DEVICE / 'kits/UniXNU/scripts'))
     from unixnu.devicetree import generate
     hardware = out / 'marble-hardware.dtb'
     spec = board['device_tree']
@@ -334,7 +336,7 @@ def pack(kernel, runtime_dir, destination):
     volume_bytes = (sum(p.stat().st_size for p in stage.rglob('*') if p.is_file()) + (4 << 20) + (1 << 20) - 1) & -(1 << 20)
     with volume.open('wb') as stream:
         stream.truncate(volume_bytes)
-    subprocess.run(['mformat', '-i', str(volume), '-v', 'MARBLEESP', '::'], check=True)
+    subprocess.run(['mformat', '-i', str(volume), '-N', '0x4D415242', '-v', 'MARBLEESP', '::'], check=True)
     subprocess.run(['mcopy', '-i', str(volume), '-s', '-Q', str(stage.parent), '::/'], check=True)
     trace = symbols.get('_native_marble_boot_events')
     trust_bytes = (payloads / 'kernel.macho.trustcache').stat().st_size

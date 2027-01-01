@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKSPACE = ROOT.parents[1]
 from target import SDK, IOS_TARGET
 DEFAULT_TREE = SDK / 'tree'
 DEFAULT_KERNELCACHE = SDK / 'kernelcache.decompressed'
@@ -39,7 +38,7 @@ def import_xnuprelink(tree=None):
     bases = []
     if tree:
         bases += [Path(tree) / 'kits/XnuPrelink', Path(tree) / 'drivers/XnuPrelink']
-    bases += [ROOT / 'shared/sources/XnuPrelink']
+    bases += [ROOT / 'drivers/XnuPrelink']
     for base in bases:
         if (base / 'kc_image.py').exists():
             sys.path.insert(0, str(base))

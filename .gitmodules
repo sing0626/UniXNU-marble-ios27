@@ -1,0 +1,12 @@
+[submodule "drivers/NativeMetal"]
+	path = drivers/NativeMetal
+	url = https://github.com/FoXLinne/NativeMetal.git
+[submodule "drivers/QcomBaseband"]
+	path = drivers/QcomBaseband
+	url = https://github.com/UniXNU/QcomBaseband.git
+[submodule "drivers/QcomSdx70Baseband"]
+	path = drivers/QcomSdx70Baseband
+	url = https://github.com/UniXNU/QcomSdx70Baseband.git
+[submodule "drivers/unixnu-xigua"]
+	path = drivers/unixnu-xigua
+	url = https://github.com/breezeczz/unixnu-xigua.git

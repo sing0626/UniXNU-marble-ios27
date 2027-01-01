@@ -11,7 +11,7 @@ SYMBOL = '_native_marble_iosurface_cleanup_deadline'
 
 
 def patch_surface_clock(path):
-    sys.path.insert(0, str(REPO / 'shared/sources/XnuPrelink'))
+    sys.path.insert(0, str(REPO / 'drivers/XnuPrelink'))
     from kc_image import Image
     path = Path(path)
     raw = bytearray(path.read_bytes())

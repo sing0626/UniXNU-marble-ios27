@@ -14,8 +14,9 @@ import tempfile
 import time
 
 DEVICE = Path(__file__).resolve().parents[1]
-WORKSPACE = DEVICE.parent.parent
-OUTPUT = DEVICE / 'build/upstream'
+from target import BUILD
+OUTPUT = BUILD / 'upstream'
+WORKSPACE = OUTPUT
 
 
 def git(path, *arguments, **kwargs):
@@ -29,6 +30,10 @@ def normalize(url):
 def refresh(record):
     record = dict(record)
     path = WORKSPACE / record['path']
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        git(WORKSPACE, 'init', '--bare', str(path)).check_returncode()
+        git(path, 'remote', 'add', 'origin', record['url']).check_returncode()
     for attempt in range(4):
         response = git(path, 'ls-remote', '--symref', 'origin', 'HEAD', text=True)
         if response.returncode == 0:
@@ -142,8 +147,11 @@ def main():
     parser.add_argument('--fetch-only', action='store_true')
     args = parser.parse_args()
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    registry = DEVICE / 'upstream_revisions.json'
-    records = json.loads(registry.read_text())['repositories']
+    origins = json.loads((DEVICE / 'source_origins.json').read_text())
+    urls = {s['upstream_url'] for s in origins['sources']}
+    urls.add('https://github.com/UniXNU/UniXNU-fuxi.git')
+    records = [dict(url=url, path='repos/' + '-'.join(urlparse(url).path.strip('/').split('/')))
+               for url in sorted(urls)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         records = list(pool.map(refresh, records))
     seen = {normalize(record['url']) for record in records}
@@ -171,7 +179,7 @@ def main():
                 seen.add(normalize(url))
                 parts = urlparse(url).path.strip('/').removesuffix('.git').split('/')
                 name = '-'.join(parts[-2:])
-                path = Path('work/upstream') / name
+                path = Path('repos') / name
                 destination = WORKSPACE / path
                 if not destination.exists():
                     git(WORKSPACE, 'init', '--bare', str(destination)).check_returncode()
@@ -182,13 +190,12 @@ def main():
         with ThreadPoolExecutor(max_workers=4) as pool:
             records.extend(pool.map(refresh, additions))
     report = dict(updated_at=datetime.now().astimezone().isoformat(), repositories=records)
-    registry.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-    origins = json.loads((DEVICE / 'source_origins.json').read_text())
+
     by_url = {normalize(record['url']): record for record in records}
     merged = []
     if not args.fetch_only:
         for source in origins['sources']:
-            if source['local'].startswith('shared/') or source['local'].startswith('firmware/'):
+            if source['local'].startswith('drivers/'):
                 merged.append(merge_source(source, by_url[normalize(source['upstream_url'])]))
         (DEVICE / 'source_origins.json').write_text(json.dumps(origins, ensure_ascii=False, indent=2) + '\n')
     report['sources'] = merged

@@ -30,7 +30,7 @@ def add_service(files, output, cache):
         subprocess.run(['xcrun', '--sdk', 'iphoneos', 'clang++', '-std=c++17', '-fobjc-arc',
             '-Wall', '-Wextra', '-Werror', '-target', IOS_TARGET, '-Os',
             '-framework', 'Foundation', '-framework', 'SystemConfiguration',
-            '-framework', 'CoreTelephony', source, '-o', exe], check=True)
+            '-framework', 'CoreTelephony', '-framework', 'Network', source, '-o', exe], check=True)
         identity = sign_binary(exe, LABEL, pagesize=PAGE_SIZE)
         job = dict(Label=LABEL, ProgramArguments=['/usr/libexec/' + PROGRAM, '--network-only'],
                    UserName='root', GroupName='wheel', RunAtLoad=True, KeepAlive=True,

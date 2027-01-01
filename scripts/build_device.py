@@ -60,6 +60,20 @@ def stock_bindings(abi, family):
     return objects
 
 
+def wifi_objects():
+    # Keep generated headers and locked third-party checkouts out of the tree.
+    component = BUILD / 'wifi/component'
+    component.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['rsync', '-a', '--checksum', '--delete', '--exclude=/deps',
+                    '--exclude=/out', str(board.SRC / 'Ath12kWifi') + '/', component], check=True)
+    result = subprocess.check_output([sys.executable, DEVICE / 'scripts/build_marble_wifi.py',
+                                      component, BUILD / 'wifi/objects'], text=True)
+    objects = [Path(line[4:]) for line in result.splitlines() if line.startswith('OBJ ')]
+    if not any(obj.name == 'lx_rt.o' for obj in objects):
+        raise RuntimeError('Wi-Fi dispatcher missing from build')
+    return objects
+
+
 def kernel_build():
     work.mkdir(parents=True, exist_ok=True)
     _seed_archives()
@@ -79,7 +93,7 @@ def kernel_build():
     units = list(board.board_sources())
     units.append((board.BOOT / 'MarbleExecutableDirectory27.command.json',
                   board.PKG / 'runtime/MarbleExecutableDirectory27.c'))
-    voice_dir = os.environ.get('MARBLE_VOICE_DIR', WORKSPACE / 'cache/marble-voice-local/packs')
+    voice_dir = os.environ.get('MARBLE_VOICE_DIR', INPUTS / 'voice/packs')
     extra_units, cellular, audio_mod, abi_mod = board.prepare_cellular(work, voice_dir)
     units.extend(extra_units)
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -90,6 +104,7 @@ def kernel_build():
         abi_mod.assemble(source, obj)
         objects.append(obj)
     objects.extend(stock_bindings(abi_mod, 'marble-boot'))
+    objects.extend(wifi_objects())
     board.archive_replace(work / 'libMarbleBoot.a', objects)
     storage_units = [(board.STORAGE / (s + '.command.json'), board.PKG / (s + '.cpp'))
                      for s in ('MarbleRootDisk', 'MarbleUfs')]
@@ -131,7 +146,7 @@ def kernel_build():
 
 def finish_kernel(fileset):
     import patch_swap_end as swap
-    sys.path.insert(0, str(DEVICE / 'shared/sources/XnuPrelink'))
+    sys.path.insert(0, str(DEVICE / 'drivers/XnuPrelink'))
     from kc_image import Image
     collection = Image(fileset.read_bytes())
     kernel = Image(collection.data, collection.entries['com.apple.kernel'][1])
@@ -213,7 +228,7 @@ def stock_launchd():
 
 def stage_bluetooth(files, cache):
     """Build and stage QcaBluetooth userland (BlueTool, QcaBTType0.dylib, 24C101 bluetoothd) and WCN6855 firmware."""
-    qca_dir = DEVICE / 'shared/sources/QcaBluetooth'
+    qca_dir = DEVICE / 'drivers/QcaBluetooth'
     bt_out = runtime / 'bluetooth-userland'
     py = WORKSPACE / 'tools/marble-build/venv/bin/python'
     if not py.is_file():
@@ -236,7 +251,7 @@ def stage_bluetooth(files, cache):
                         sort_keys=True).encode() + b'\n'
     files['bluetooth-bin/QcaBluetooth.runtime'] = (0o644, marker)
     manifest = json.loads((DEVICE / 'firmware/bluetooth/manifest.json').read_text())
-    fw_src = DEVICE / '.cache/firmware/marble/qca'
+    fw_src = INPUTS / 'firmware/qca'
     if not fw_src.is_dir():
         raise FileNotFoundError(f'Missing marble Bluetooth firmware cache: {fw_src}')
     for name, expected in sorted(manifest['files'].items()):
@@ -395,14 +410,19 @@ def resign_addon_binaries(files, info, pagesize):
                 added.add(bytes.fromhex(cdhash))
                 files[key] = (mode, (tmp / 'MarbleHaptics.driver/MarbleHaptics').read_bytes())
                 continue
-            if key != 'bin/marble-cellular' and int(ps_m.group(1)) == pagesize:
+            if key not in ('bin/marble-cellular', 'bin/unixnu-wpa_supplicant') and int(ps_m.group(1)) == pagesize:
                 continue
             ent = subprocess.run(['codesign', '-d', '--xml', '--entitlements', '-', str(bin_path)],
                                  capture_output=True, check=True).stdout
+            if key == 'bin/unixnu-wpa_supplicant':
+                component = BUILD / 'wifi/component'
+                subprocess.run([sys.executable, component / 'tools/build-supplicant.py',
+                                '--target', 'ios'], check=True)
+                shutil.copyfile(component / 'out/wpa-ios/bin/wpa_supplicant', bin_path)
             if key == 'bin/marble-cellular':
                 subprocess.run(['xcrun', '--sdk', 'iphoneos', 'clang++', '-std=c++17', '-fobjc-arc',
                                 '-target', IOS_TARGET, '-Os', '-framework', 'Foundation',
-                                '-framework', 'SystemConfiguration', '-framework', 'CoreTelephony',
+                                '-framework', 'SystemConfiguration', '-framework', 'CoreTelephony', '-framework', 'Network',
                                 DEVICE / 'package/MarbleCellularAgent.mm', '-o', bin_path], check=True)
             cmd = ['codesign', '--force', '--sign', '-', '--pagesize', str(pagesize), '--identifier', id_m.group(1)]
             if ent.strip():

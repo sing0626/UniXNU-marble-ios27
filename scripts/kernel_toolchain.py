@@ -8,12 +8,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from target import BUILD as WORK, SDK as ROOT, DEVICE, WORKSPACE, KERNEL, PAGE_SIZE, XNU_16K_DIR
+from target import BUILD as WORK, SDK as ROOT, DEVICE, KERNEL, PAGE_SIZE, XNU_16K_DIR
 
 TREE = ROOT / 'tree'
 BUILD = TREE / 'build'
 OUT = WORK / 'kernel'
-SHARED = DEVICE / 'shared/sources'
+SHARED = DEVICE / 'drivers'
 NAME = 'mach.release.bcm2837'
 BASE = XNU_16K_DIR / 'obj/RELEASE_ARM64_BCM2837'
 LINK = BASE / (NAME + '.link')
@@ -29,8 +29,13 @@ _SAVED_DEVICE = _RECIPE['directory'].split('/shared/source/out/')[0]
 
 
 def relocate(value):
-    value = (value.replace(_SAVED_ROOT, str(ROOT)).replace(_SAVED_DEVICE, str(DEVICE))
-             .replace(_SAVED_WORKSPACE, str(WORKSPACE)))
+    # The XNU build, SDK recipes and board checkout can come from three
+    # different hosts. Resolve each record independently of the output path.
+    value = value.replace(_SAVED_ROOT, str(ROOT))
+    value = value.replace(_SAVED_WORKSPACE + '/work/UniXNU-marble/', str(DEVICE) + '/')
+    value = value.replace(_SAVED_WORKSPACE + '/work/UniXNU/', str(DEVICE / 'kits/UniXNU') + '/')
+    value = re.sub(r'/(?:[^ ,\n]+/)?xnu-16k/(?=obj/|source/)', lambda _: str(XNU_16K_DIR) + '/', value)
+    value = re.sub(r'/(?:[^ ,\n]+/)?tree/(?=\.cache/fakeroot/|build/)', lambda _: str(TREE) + '/', value)
     old_obj = str(BUILD / 'xnu/ios-release-obj')
     new_obj = str(XNU_16K_DIR / 'obj')
     old_dev_obj = str(BUILD / 'xnu/ios-obj')

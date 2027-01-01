@@ -11,7 +11,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root', type=Path, help='Optional historical build tree')
 args = parser.parse_args()
 sys.path.insert(0, str(DEVICE / 'scripts'))
-driver = args.root.resolve() / 'gpu/AdrenoMetal' if args.root else DEVICE / 'shared/sources/AdrenoMetal'
+driver = args.root.resolve() / 'gpu/AdrenoMetal' if args.root else DEVICE / 'drivers/AdrenoMetal'
 source = (DEVICE / 'package/MarbleAdreno.cpp').read_text()
 start = source.index('    static void finishPreemption(')
 end = source.index('    static int gmuWrite(', start)

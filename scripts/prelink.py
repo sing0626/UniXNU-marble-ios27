@@ -10,14 +10,13 @@ import subprocess
 import sys
 
 REPO = Path(__file__).resolve().parent.parent
-WORKSPACE = REPO.parent.parent
 from target import SDK, KERNEL, PROFILE as KERNEL_PROFILE
 DEFAULT_KERNELCACHE = SDK / 'kernelcache.decompressed'
 DEFAULT_REFERENCE = SDK / 'tree/build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf'
 DEFAULT_NATIVE = SDK / 'tree/build/xnu/ios-release-obj/RELEASE_ARM64_BCM2837/mach.release.bcm2837.unstripped.noctf'
 PROFILE = KERNEL_PROFILE / 'profile.toml'
 PATCHES = REPO / 'patches/XnuPrelink/kernel'
-SOURCE = REPO / 'shared/sources/XnuPrelink'
+SOURCE = REPO / 'drivers/XnuPrelink'
 PINNED_KERNELCACHE_SHA256 = KERNEL['kernel']['prelink']['kernelcache_sha256']
 
 try:

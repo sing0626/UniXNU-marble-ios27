@@ -14,10 +14,8 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 DEVICE = Path(__file__).resolve().parents[1]
-WORK = DEVICE.parent
-ROOT_WS = WORK.parent
-NM_REPO = WORK / 'upstream/NativeMetal'
-UNIXNU_SOURCE = DEVICE / 'shared/source'
+NM_REPO = DEVICE / 'drivers/NativeMetal'
+UNIXNU_SOURCE = DEVICE / 'kits/UniXNU'
 from target import INPUTS, IOS_TARGET, DEPLOYMENT_TARGET, PAGE_SIZE
 MESA_SRC = INPUTS / 'mesa-source'
 MESA_BLD = INPUTS / 'mesa-build'
@@ -89,7 +87,7 @@ def build_rust_ffi(out_dir: Path) -> Path:
     std_vendor = Path(sysroot) / 'lib/rustlib/src/rust/library/vendor'
     run([
         'cargo', '+1.98.0', '-Z', 'build-std=std,panic_unwind',
-        'build', '--release', '--offline',
+        'build', '--release', '--locked', '--offline',
         '--config', 'source.crates-io.replace-with="rust-std-vendor"',
         '--config', f'source.rust-std-vendor.directory="{std_vendor}"',
         '--manifest-path', NM_REPO / 'Cargo.toml',
@@ -110,7 +108,14 @@ def build_rust_ffi(out_dir: Path) -> Path:
 
 def air_flags(mesa_build: Path) -> list[str]:
     air_dir = NM_REPO / 'cpp/air-to-nir'
+    # One revision for the system seed, app pipelines and on-device AIR.
+    revision = hashlib.sha256()
+    for path in [DEVICE / 'scripts/build_marble_mesa.py', DEVICE / 'patches/mesa/native-metal.patch',
+                 *sorted((air_dir / 'src').glob('*.*')), *sorted((air_dir / 'include/air_to_nir').glob('*.h*'))]:
+        if path.is_file():
+            revision.update(path.name.encode() + bytes.fromhex(sha(path)))
     return [
+        f'-DNM_AIR_BUILD_ID="{revision.hexdigest()[:20]}"',
         '-DHAVE_FUNC_ATTRIBUTE_PACKED=1',
         '-DNM_AIR_HAS_MESA=1',
         '-DNDEBUG',
@@ -134,8 +139,6 @@ def air_flags(mesa_build: Path) -> list[str]:
 def build_air_precompiler(out_dir: Path) -> Path:
     """Compile host and device AIR from the same compiler sources and cache ABI."""
     mesa = INPUTS / 'mesa-host'
-    if not mesa.is_dir():
-        return INPUTS / 'nm_air_precompile'
     out_dir.mkdir(parents=True, exist_ok=True)
     air = NM_REPO / 'cpp/air-to-nir'
     sources = [air / 'src' / name for name in AIR_SOURCES] + [air / 'tools/nm_air_precompile.cpp']

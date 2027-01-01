@@ -6,9 +6,12 @@ from pathlib import Path
 import tomllib
 
 DEVICE = Path(__file__).resolve().parents[1]
-WORKSPACE = DEVICE.parents[1]
-ROOT = Path(os.environ.get('MARBLE_OUTPUT', WORKSPACE / 'outputs/UniXNU_marble'))
-INPUTS = ROOT / 'inputs'
+# Keep the workspace launcher compatible while supporting an independent clone.
+WORKSPACE = DEVICE.parents[1] if (DEVICE.parent.name == 'work' and
+    (DEVICE.parents[1] / 'marble').resolve() == (DEVICE / 'marble').resolve()) else DEVICE
+DEFAULT_ROOT = DEVICE / 'out' if WORKSPACE == DEVICE else WORKSPACE / 'outputs/UniXNU_marble'
+ROOT = Path(os.environ.get('MARBLE_OUTPUT', DEFAULT_ROOT)).expanduser().resolve()
+INPUTS = Path(os.environ.get('MARBLE_INPUTS', ROOT / 'inputs')).expanduser().resolve()
 BUILD = ROOT / 'build'
 OUTPUT = ROOT / 'development'
 SDK = INPUTS / 'sdk'
@@ -17,14 +20,13 @@ BOARD = tomllib.loads((DEVICE / 'board.toml').read_text())
 PAGE_SIZE = int(os.environ.get('UNIXNU_PAGE_SIZE') or BOARD.get('arch', {}).get('page_size', 16384))
 if PAGE_SIZE != 16384:
     raise ValueError(f'Only 16384-byte PAGE_SIZE is supported (got {PAGE_SIZE})')
-XNU_16K_DIR = BUILD / 'xnu-16k'
+XNU_16K_DIR = INPUTS / 'xnu-16k'
 STORAGE = DEVICE / 'profiles/storage.json'
 SYSTEM = json.loads((DEVICE / 'profiles/system.json').read_text())
 KERNEL = tomllib.loads((PROFILE / 'profile.toml').read_text())
 DEPLOYMENT_TARGET = KERNEL['ipsw']['version']
 IOS_TARGET = 'arm64e-apple-ios' + DEPLOYMENT_TARGET
 OS_VOLUME = INPUTS / 'system/os'
-DYLD_CACHE = INPUTS / 'system/cryptex/System/Library/Caches/com.apple.dyld'
 IMAGE = 'marble.img'
 
 

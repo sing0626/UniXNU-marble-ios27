@@ -13,7 +13,7 @@ from marble_panel_commands import generate
 
 OUT = BUILD/'kernel'
 PKG = DEVICE/'package'
-SRC = DEVICE/'shared/sources'
+SRC = DEVICE/'drivers'
 IRIS = SRC/'QcomIris'
 LINUX = IRIS/'deps/linux/drivers/media/platform/qcom/iris'
 BOOT = ROOT/'marble-boot/obj'
@@ -28,6 +28,7 @@ INCLUDES = [PKG/'MarblePkg/Include', SRC/'ArmSmmu4K', SRC/'Ath12kWifi/include',
 
 
 def board_sources():
+    subprocess.run([sys.executable, IRIS/'tools/fetch-sources.py'], check=True)
     subprocess.run([sys.executable, SRC/'QcaBluetooth/tools/prepare-linux.py'], check=True)
     qbt = SRC/'QcaBluetooth'
     bluetooth_sources = [
@@ -149,8 +150,7 @@ def prepare_cellular(out, voice_dir):
     speaker_header(voice.parent/'vendor_acdb', out/'MarbleSpeakerInputs.inc')
     feedback_header(voice.parent/'vendor_acdb', out/'MarbleFeedbackInputs.inc')
     inc = out/'MarbleVoiceInputs.inc'
-    if not inc.is_file():
-        header(voice/'single.pack', inc, voice)
+    header(voice/'single.pack', inc, voice)
     audio.prepare(out)
     slots = audio.stock(abi.Collection(abi.DEFAULT_KERNELCACHE), abi.derive_class)
     extra_units.extend((None, PKG/name) for name in ('MarbleModem.cpp', 'MarbleCodecDevice.cpp', 'MarbleIpaFirmware.c'))

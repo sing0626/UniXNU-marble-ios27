@@ -14,7 +14,7 @@ SDX_REVISION = 'e177c44b1c79b9c2d82dd8776ed8acca91cc8973'
 
 def qcom_source():
     path = Path(os.environ.get('MARBLE_QCOM_BASEBAND',
-                               ROOT.parents[1] / 'work/upstream/QcomBaseband-marble')).resolve()
+                               ROOT / 'drivers/QcomBaseband')).resolve()
     if not (path / 'baseband/QcomBaseband.h').is_file():
         raise ValueError('Set MARBLE_QCOM_BASEBAND to QcomBaseband dd0199c (see README.md)')
     return path
@@ -32,7 +32,7 @@ def apply_patch(directory, patch, *options):
 
 def stage_xigua(qcom, out):
     """Check every imported file before applying the board-local IMS change."""
-    source = Path(os.environ.get('MARBLE_XIGUA', ROOT.parents[1] / 'work/upstream/unixnu-xigua'))
+    source = Path(os.environ.get('MARBLE_XIGUA', ROOT / 'drivers/unixnu-xigua'))
     manifest = json.loads(MANIFEST.read_text())
     vendor = out / 'xigua'
     vendor.mkdir(exist_ok=True)
@@ -52,7 +52,7 @@ def stage_xigua(qcom, out):
 def prepare_bridge(qcom, out):
     # The board still consumes xigua audio/IMS and SM7475 IPA headers.
     stage_xigua(qcom, out)
-    source = Path(os.environ.get('MARBLE_SDX70', ROOT.parents[1] / 'work/upstream/QcomSdx70Baseband'))
+    source = Path(os.environ.get('MARBLE_SDX70', ROOT / 'drivers/QcomSdx70Baseband'))
     # Export the exact fuxi integration revision, independent of checkout state.
     # Keep the upstream relative includes and isolate them from board headers.
     tree = out / 'marble-sdx'
@@ -65,6 +65,19 @@ def prepare_bridge(qcom, out):
     staging = tree / 'commcenter'
     apply_patch(staging, 'marble-sdx-board.patch')
     apply_patch(staging, 'marble-nas-completion.patch')
+    apply_patch(staging, 'marble-lte-voice.patch')
+    apply_patch(staging, 'marble-wan-batch.patch')
+    apply_patch(staging, 'marble-wda.patch')
+    apply_patch(staging, 'marble-wan-dispatch.patch')
+    apply_patch(staging, 'marble-qmap5.patch')
+    apply_patch(staging, 'marble-pdp-chain.patch')
+    apply_patch(staging, 'marble-rx-checksum.patch')
+    apply_patch(staging, 'marble-pdp-buffers.patch')
+    apply_patch(staging, 'marble-pdp-rx-list.patch')
+    apply_patch(staging, 'marble-wds-reject.patch')
+    apply_patch(staging, 'marble-wds-monitor.patch')
+    apply_patch(staging, 'marble-wds-publication.patch')
+    apply_patch(staging, 'marble-nas-selection.patch')
     # Avoid colliding with the board QRTR object used by other processors.
     (tree / 'transport/QcomQrtr.c').rename(tree / 'transport/MarbleSdxQrtr.c')
     return staging / 'coachz_baseband.cpp'

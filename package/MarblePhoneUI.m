@@ -2,9 +2,6 @@
 // Single-surface composition for the board display backend.
 #import <Foundation/Foundation.h>
 #include <TargetConditionals.h>
-#if TARGET_OS_IPHONE
-#include <IOKit/IOKitLib.h>
-#endif
 #include <dispatch/dispatch.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -99,9 +96,7 @@ enum {
     SpringBoardHooks = DisplayHooks | ApertureBlur | ApertureMetrics,
 };
 static unsigned installedRadii;
-static unsigned installedIconSizes;
 static unsigned installedDisplayZoom;
-static IMP origSplitNormalIconSize, origSplitExpandedIconSize, origDualCellularSetIconSize;
 static IMP origDisplayZoomModeSize, origCurrentDisplayZoomMode;
 
 // marble 1080x2400 panel metrics mapped onto the 393x852 @ 3x logical canvas:
@@ -369,91 +364,12 @@ static void installLayerPositionGuard(void)
     method_setImplementation(m, (IMP)marbleLayerSetPosition);
 }
 
-static double mainScreenScale(void)
-{
-    Class screenClass = objc_lookUpClass("UIScreen");
-    if (!screenClass) return 0.0;
-    Method mainSel = class_getClassMethod(screenClass, sel_registerName("mainScreen"));
-    if (!signature(mainSel, '@', 0, "")) return 0.0;
-    id screen = ((id (*)(id, SEL))objc_msgSend)((id)screenClass, sel_registerName("mainScreen"));
-    if (!screen) return 0.0;
-    Method scaleMethod = class_getInstanceMethod(object_getClass(screen), sel_registerName("scale"));
-    if (!signature(scaleMethod, 'd', 0, "")) return 0.0;
-    return ((double (*)(id, SEL))objc_msgSend)(screen, sel_registerName("scale"));
-}
-
-static long marbleSplitIconSize(id object, SEL selector)
-{
-    IMP orig = selector == sel_registerName("normalIconSize")
-        ? origSplitNormalIconSize : origSplitExpandedIconSize;
-    long size = orig ? ((long (*)(id, SEL))orig)(object, selector) : 1;
-    // On 24C101, -[STUIStatusBarVisualProvider_Split normalIconSize] and
-    // -expandedIconSize only match 1.07 (5), 1.16 (11), and 1.2412 (13) when
-    // screen.scale <= 2.5. DynamicSplit* (D83 island) uses 1.18 / 1.26 / 1.32 /
-    // 1.2992, falling back to iconSize=1 (battery 22x11.5, Wi-Fi 15.5, bars 3.0 pt).
-    // Remap that miss to iconSize=11 (2x-aligned: battery 28x14, Wi-Fi 17.5, bars 4.0 pt)
-    // only on 2x scale; 3x stays untouched.
-    double scale = mainScreenScale();
-    return (scale > 0.0 && scale <= 2.5 && size == 1) ? 11 : size;
-}
-
-static void marbleDualCellularSetIconSize(id object, SEL selector, long size)
-{
-    // On 24C101, STUIStatusBarCellularSmallSignalView returns 0.0 height and
-    // 0.0 corner radius for iconSize=11..17, making the Dual-SIM top bar row
-    // invisible when marbleSplitIconSize remaps 1 -> 11 on 2x scale.
-    // Map iconSize=11 -> 9 on DualCellularSignalView so both top rising bars
-    // and bottom dots use coherent iconSize=9 metrics (FlatSignal height 4.0).
-    double scale = mainScreenScale();
-    if (scale > 0.0 && scale <= 2.5 && size == 11) size = 9;
-    if (origDualCellularSetIconSize)
-        ((void (*)(id, SEL, long))origDualCellularSetIconSize)(object, selector, size);
-}
-
-static void installSplitIconSizes(void)
-{
-    if (installedIconSizes == 7) return;
-    Class split = objc_lookUpClass("STUIStatusBarVisualProvider_Split");
-    if (split) {
-        if (!(installedIconSizes & 1)) {
-            Method m = class_getInstanceMethod(split, sel_registerName("normalIconSize"));
-            if (signature(m, 'q', 0, "")) {
-                IMP cur = method_getImplementation(m);
-                if (cur != (IMP)marbleSplitIconSize) origSplitNormalIconSize = cur;
-                method_setImplementation(m, (IMP)marbleSplitIconSize);
-                installedIconSizes |= 1;
-            }
-        }
-        if (!(installedIconSizes & 2)) {
-            Method m = class_getInstanceMethod(split, sel_registerName("expandedIconSize"));
-            if (signature(m, 'q', 0, "")) {
-                IMP cur = method_getImplementation(m);
-                if (cur != (IMP)marbleSplitIconSize) origSplitExpandedIconSize = cur;
-                method_setImplementation(m, (IMP)marbleSplitIconSize);
-                installedIconSizes |= 2;
-            }
-        }
-    }
-    if (!(installedIconSizes & 4)) {
-        Class dual = objc_lookUpClass("STUIStatusBarDualCellularSignalView");
-        if (dual) {
-            Method m = class_getInstanceMethod(dual, sel_registerName("setIconSize:"));
-            if (signature(m, 'v', 1, "q")) {
-                IMP cur = method_getImplementation(m);
-                if (cur != (IMP)marbleDualCellularSetIconSize) origDualCellularSetIconSize = cur;
-                method_setImplementation(m, (IMP)marbleDualCellularSetIconSize);
-                installedIconSizes |= 4;
-            }
-        }
-    }
-}
-
-// Locked single display mode: 786x1704 @ 2x (393x852 pt, 3x UI size).
+// Temporary single display mode: 1179x2556 @ 3x (393x852 pt).
 static MarbleSize marbleDisplayZoomModeSize(id object, SEL selector)
 {
     (void)object;
     (void)selector;
-    return (MarbleSize){786.0, 1704.0};
+    return (MarbleSize){1179.0, 2556.0};
 }
 
 static id marbleCurrentDisplayZoomMode(id object, SEL selector)
@@ -539,7 +455,6 @@ static void installDisplayZoomModes(void)
 
 static void installDisplayRadii(void)
 {
-    installSplitIconSizes();
     installDisplayZoomModes();
     const bool springBoard = !strcmp(getprogname(), "SpringBoard");
     // Some SpringBoard frameworks arrive after UIKit. Retry missing getters
@@ -663,23 +578,23 @@ static CFTypeRef marbleDisplayAnswerForKey(CFStringRef key)
 {
     if (!key || CFGetTypeID(key) != CFStringGetTypeID()) return NULL;
     if (CFEqual(key, CFSTR("main-screen-scale"))) {
-        float scale = 2.0f;
+        float scale = 3.0f;
         return CFNumberCreate(kCFAllocatorDefault, kCFNumberFloat32Type, &scale);
     }
     if (CFEqual(key, CFSTR("artwork-scale-factor"))) {
-        int32_t scale = 2;
+        int32_t scale = 3;
         return CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &scale);
     }
     if (CFEqual(key, CFSTR("main-screen-width"))) {
-        int32_t val = 786;
+        int32_t val = 1179;
         return CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &val);
     }
     if (CFEqual(key, CFSTR("main-screen-height"))) {
-        int32_t val = 1704;
+        int32_t val = 2556;
         return CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &val);
     }
     if (CFEqual(key, CFSTR("main-screen-pitch"))) {
-        int32_t val = 307;
+        int32_t val = 460;
         return CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &val);
     }
     return NULL;
@@ -720,157 +635,6 @@ static CFDictionaryRef marbleMGCopyMultipleAnswers(CFArrayRef keys, CFDictionary
 MARBLE_DYLD_INTERPOSE(marbleMGCopyAnswer, MGCopyAnswer)
 MARBLE_DYLD_INTERPOSE(marbleMGCopyMultipleAnswers, MGCopyMultipleAnswers)
 
-// Drain offloaded NativeMetal rt-submit work before any backboardd IOMobileFramebuffer
-// external method enters the kernel, keeping DPU scanout and GPU submissions ordered
-// without relying on macOS beginExternalUpdate:/finishExternalUpdate: callbacks.
-static _Atomic(void (*)(void)) gMarbleWsSubmitDrain = NULL;
-static _Atomic(uint32_t) gMarbleFbConns[8];
-static _Atomic(uint32_t) gMarbleNonFbConns[16];
-static _Atomic(uint32_t) gMarbleFbDbgMask = 0;
-
-static bool marbleIsBackboardd(void)
-{
-    static int sIsBb = -1;
-    if (__builtin_expect(sIsBb < 0, 0)) {
-        const char *prog = getprogname();
-        sIsBb = (prog && strcmp(prog, "backboardd") == 0) ? 1 : 0;
-    }
-    return sIsBb == 1;
-}
-
-__attribute__((visibility("default")))
-void marble_register_ws_submit_drain(void (*fn)(void))
-{
-    __c11_atomic_store(&gMarbleWsSubmitDrain, fn, __ATOMIC_RELEASE);
-}
-
-__attribute__((visibility("default")))
-uint32_t marble_ws_fb_dbg_mask(void)
-{
-    return __c11_atomic_load(&gMarbleFbDbgMask, __ATOMIC_RELAXED);
-}
-
-static inline bool marblePortInTable(_Atomic(uint32_t) *table, unsigned count, uint32_t port)
-{
-    for (unsigned i = 0; i < count; ++i) {
-        if (__c11_atomic_load(&table[i], __ATOMIC_RELAXED) == port) return true;
-    }
-    return false;
-}
-
-static inline void marblePortAdd(_Atomic(uint32_t) *table, unsigned count, uint32_t port)
-{
-    for (unsigned i = 0; i < count; ++i) {
-        uint32_t empty = 0;
-        if (__c11_atomic_load(&table[i], __ATOMIC_RELAXED) == port) return;
-        if (__c11_atomic_compare_exchange_strong(&table[i], &empty, port,
-                                                 __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
-            return;
-        }
-    }
-}
-
-static inline void marblePortRemove(_Atomic(uint32_t) *table, unsigned count, uint32_t port)
-{
-    for (unsigned i = 0; i < count; ++i) {
-        uint32_t cur = port;
-        __c11_atomic_compare_exchange_strong(&table[i], &cur, 0,
-                                             __ATOMIC_RELEASE, __ATOMIC_RELAXED);
-    }
-}
-
-static inline void marbleMaybeDrainFb(mach_port_t conn)
-{
-    if (__builtin_expect(conn != MACH_PORT_NULL && marbleIsBackboardd(), 0)) {
-        uint32_t port = (uint32_t)conn;
-        bool isFb = marblePortInTable(gMarbleFbConns, 8, port);
-        if (!isFb) {
-            if (marblePortInTable(gMarbleNonFbConns, 16, port)) return;
-            io_service_t svc = IO_OBJECT_NULL;
-            if (IOConnectGetService(conn, &svc) == KERN_SUCCESS && svc != IO_OBJECT_NULL) {
-                if (IOObjectConformsTo(svc, "IOMobileFramebuffer") ||
-                    IOObjectConformsTo(svc, "NativeLegacyDisplay")) {
-                    marblePortAdd(gMarbleFbConns, 8, port);
-                    __c11_atomic_fetch_or(&gMarbleFbDbgMask, 0x20u, __ATOMIC_RELAXED);
-                    isFb = true;
-                } else {
-                    marblePortAdd(gMarbleNonFbConns, 16, port);
-                }
-                IOObjectRelease(svc);
-            }
-        }
-        if (isFb) {
-            void (*drain)(void) = __c11_atomic_load(&gMarbleWsSubmitDrain, __ATOMIC_ACQUIRE);
-            if (drain) drain();
-        }
-    }
-}
-
-static kern_return_t marbleIOServiceOpen(io_service_t service, task_port_t owningTask,
-                                         uint32_t type, io_connect_t *connect)
-{
-    kern_return_t kr = IOServiceOpen(service, owningTask, type, connect);
-    if (marbleIsBackboardd()) {
-        __c11_atomic_fetch_or(&gMarbleFbDbgMask, 0x1u, __ATOMIC_RELAXED);
-        if (kr == KERN_SUCCESS && connect && *connect != MACH_PORT_NULL) {
-            uint32_t port = (uint32_t)*connect;
-            if (IOObjectConformsTo(service, "IOMobileFramebuffer") ||
-                IOObjectConformsTo(service, "NativeLegacyDisplay")) {
-                __c11_atomic_fetch_or(&gMarbleFbDbgMask, 0x2u, __ATOMIC_RELAXED);
-                marblePortRemove(gMarbleNonFbConns, 16, port);
-                marblePortAdd(gMarbleFbConns, 8, port);
-            }
-        }
-    }
-    return kr;
-}
-
-static kern_return_t marbleIOServiceClose(io_connect_t connect)
-{
-    if (connect != MACH_PORT_NULL && marbleIsBackboardd()) {
-        uint32_t port = (uint32_t)connect;
-        marblePortRemove(gMarbleFbConns, 8, port);
-        marblePortRemove(gMarbleNonFbConns, 16, port);
-    }
-    return IOServiceClose(connect);
-}
-
-static kern_return_t marbleIOConnectCallMethod(mach_port_t connection, uint32_t selector,
-                                               const uint64_t *input, uint32_t inputCnt,
-                                               const void *inputStruct, size_t inputStructCnt,
-                                               uint64_t *output, uint32_t *outputCnt,
-                                               void *outputStruct, size_t *outputStructCnt)
-{
-    if (marbleIsBackboardd()) __c11_atomic_fetch_or(&gMarbleFbDbgMask, 0x4u, __ATOMIC_RELAXED);
-    marbleMaybeDrainFb(connection);
-    return IOConnectCallMethod(connection, selector, input, inputCnt, inputStruct, inputStructCnt,
-                               output, outputCnt, outputStruct, outputStructCnt);
-}
-
-static kern_return_t marbleIOConnectCallStructMethod(mach_port_t connection, uint32_t selector,
-                                                     const void *inputStruct, size_t inputStructCnt,
-                                                     void *outputStruct, size_t *outputStructCnt)
-{
-    if (marbleIsBackboardd()) __c11_atomic_fetch_or(&gMarbleFbDbgMask, 0x8u, __ATOMIC_RELAXED);
-    marbleMaybeDrainFb(connection);
-    return IOConnectCallStructMethod(connection, selector, inputStruct, inputStructCnt,
-                                     outputStruct, outputStructCnt);
-}
-
-static kern_return_t marbleIOConnectCallScalarMethod(mach_port_t connection, uint32_t selector,
-                                                     const uint64_t *input, uint32_t inputCnt,
-                                                     uint64_t *output, uint32_t *outputCnt)
-{
-    if (marbleIsBackboardd()) __c11_atomic_fetch_or(&gMarbleFbDbgMask, 0x10u, __ATOMIC_RELAXED);
-    marbleMaybeDrainFb(connection);
-    return IOConnectCallScalarMethod(connection, selector, input, inputCnt, output, outputCnt);
-}
-
-MARBLE_DYLD_INTERPOSE(marbleIOServiceOpen, IOServiceOpen)
-MARBLE_DYLD_INTERPOSE(marbleIOServiceClose, IOServiceClose)
-MARBLE_DYLD_INTERPOSE(marbleIOConnectCallMethod, IOConnectCallMethod)
-MARBLE_DYLD_INTERPOSE(marbleIOConnectCallStructMethod, IOConnectCallStructMethod)
-MARBLE_DYLD_INTERPOSE(marbleIOConnectCallScalarMethod, IOConnectCallScalarMethod)
 #endif
 
 __attribute__((constructor)) static void initialize(void)

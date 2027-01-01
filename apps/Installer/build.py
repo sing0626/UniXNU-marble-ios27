@@ -7,10 +7,10 @@ import signer
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from target import DEPLOYMENT_TARGET
+from target import DEPLOYMENT_TARGET, ROOT
 
 here = Path(__file__).resolve().parent
-out = here.parents[3]/'outputs/UniXNU_marble/Installer'
+out = ROOT / 'Installer'
 out.mkdir(parents=True, exist_ok=True)
 bundle = 'org.unixnu.marble.Installer'
 run = lambda *args: subprocess.run(args, cwd=here, check=True)

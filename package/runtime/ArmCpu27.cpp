@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-#include "../../shared/sources/ArmCpu/ArmCpu.cpp"
+#include "../../drivers/ArmCpu/ArmCpu.cpp"
 
 // AppleARMPlatform on 24B119 also sends an IPI by physical MPIDR.
 extern "C" __attribute__((used)) void armcpu_signal_mpidr(unsigned physical)

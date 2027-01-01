@@ -41,7 +41,7 @@ job = {'Label': 'org.unixnu.wifi.supplicant', 'ProgramArguments': [
     'Umask': 0o77, 'ProcessType': 'Interactive',
     'StandardOutPath': '/var/log/unixnu-wifi.log', 'StandardErrorPath': '/var/log/unixnu-wifi.log'}
 (out / 'daemons/org.unixnu.wifi.supplicant.plist').write_bytes(plistlib.dumps(job))
-script = DEVICE / 'shared/source/scripts/build-boot-runtime.py'
+script = DEVICE / 'kits/UniXNU/scripts/build-boot-runtime.py'
 spec = importlib.util.spec_from_file_location('wifi_boot_runtime', script)
 runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)

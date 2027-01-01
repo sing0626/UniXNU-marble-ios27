@@ -21,7 +21,7 @@ class SourceTests(unittest.TestCase):
         expected = set()
         for record in sources:
             self.assertTrue((ROOT / record['local']).is_dir(), record['name'])
-            if not record['local'].startswith('shared/sources/'):
+            if not record['local'].startswith('drivers/'):
                 continue
             name = record['name']
             expected.add(name)

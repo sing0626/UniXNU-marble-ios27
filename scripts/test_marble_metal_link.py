@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-REWRITE = Path(__file__).resolve().parents[1] / 'shared/source/scripts/rust-pac-rewrite.py'
+REWRITE = Path(__file__).resolve().parents[1] / 'kits/UniXNU/scripts/rust-pac-rewrite.py'
 
 
 class MetalLinkTests(unittest.TestCase):

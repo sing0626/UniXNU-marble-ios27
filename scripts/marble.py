@@ -2,6 +2,7 @@
 """marble 开发版构建与 RootStage 启动工具。"""
 import argparse
 import fcntl
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +13,8 @@ from target import BUILD, IMAGE, OUTPUT, SYSTEM, WORKSPACE
 PACKAGE = BUILD / 'package'
 SCRIPTS = Path(__file__).resolve().parent
 PYTHON = WORKSPACE / 'tools/marble-build/venv/bin/python'
+if not PYTHON.is_file():
+    PYTHON = Path(sys.executable)
 
 
 def status():
@@ -63,6 +66,10 @@ def main():
     sub = parser.add_subparsers(dest='action')
     sub.add_parser('status', help='显示开发版镜像路径')
     sub.add_parser('build', help='编译内核、NativeMetal 和系统服务，生成开发版镜像')
+    check = sub.add_parser('doctor', help='检查构建环境、子模块和本机资源')
+    check.add_argument('--full', action='store_true', help='核对固定哈希、工作树和本机覆盖项')
+    verify_cmd = sub.add_parser('verify', help='核对镜像、内核、运行资源及源码版本')
+    verify_cmd.add_argument('--reference', type=Path, help='核对参考 build.json 中的构建配置和着色器键')
     loader = sub.add_parser('bootloader', help='从 RootStage 进入引导加载器 Fastboot')
     boot = sub.add_parser('boot', help='通过 Fastboot 临时启动开发版')
     for command in (loader, boot):
@@ -76,6 +83,12 @@ def main():
     args = parser.parse_args()
     if args.action in (None, 'status'):
         return status()
+    if args.action == 'doctor':
+        from marble_release import doctor
+        return doctor(args.full)
+    if args.action == 'verify':
+        from marble_release import verify
+        return verify(args.reference)
     if args.action == 'debug':
         from marble_debug import debug
         if args.task in ('follow', 'archive'):
@@ -93,8 +106,16 @@ def main():
     with (BUILD / 'marble.lock').open('a') as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         if args.action == 'build':
+            from marble_release import doctor, record, verify, git
+            from target import DEVICE
+            os.environ.setdefault('SOURCE_DATE_EPOCH', git(DEVICE, 'show', '-s', '--format=%ct', 'HEAD'))
+            os.environ['TZ'] = 'UTC'
+            os.environ['ZERO_AR_DATE'] = '1'
+            doctor()
             from build_device import build
-            return build()
+            build()
+            record()
+            return verify()
         if not (OUTPUT / IMAGE).is_file():
             raise SystemExit('请运行 ./marble build')
         serial = bootloader(args.from_apple)

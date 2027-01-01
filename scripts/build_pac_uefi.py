@@ -10,6 +10,7 @@ import sys
 import tomllib
 
 from prepare_firmware import prepare as prepare_firmware
+from target import INPUTS
 
 DEVICE = Path(__file__).resolve().parents[1]
 
@@ -45,9 +46,9 @@ def pack_boot_image(out, platform, payload, name):
     # The reserved panic log starts at 0xb7000000.
     if len(payload) > 0xb7000000 - 0xa8000000:
         raise RuntimeError('Payload reaches the marble panic-log reservation')
-    firmware = platform / 'Mu-Silicium'
+    firmware = platform / 'source'
     spec = tomllib.loads((firmware / 'Resources/Configs/marble.toml').read_text())
-    fd = firmware / 'Build/marblePkg/RELEASE_CLANGPDB/FV/SILICIUM_UEFI.fd'
+    fd = INPUTS / 'firmware/uefi/SILICIUM_UEFI.fd'
     if fd.stat().st_size != spec['uefi_fd']['size']:
         raise RuntimeError('Firmware size differs from the marble board configuration')
     shim_object, shim = out / 'BootShim.elf', out / 'BootShim.bin'
@@ -55,16 +56,16 @@ def pack_boot_image(out, platform, payload, name):
     shutil.copyfile(firmware / 'BootShim/BootShim.S', shim_source)
     subprocess.run(['patch', '--silent', shim_source,
                     DEVICE / 'patches/BootShim/payload-relocation.patch'], check=True)
-    subprocess.run([platform / 'bin/clang', '--target=aarch64-linux-gnu', '-c',
+    subprocess.run(['/opt/homebrew/opt/llvm/bin/clang', '--target=aarch64-linux-gnu', '-c',
                     shim_source, '-o', shim_object,
                     '-DREQUIRES_KERNEL_HEADER=1', f'-DFD_BASE={spec["uefi_fd"]["base"]:#x}',
                     '-DSHIM_BASE=0xa7000000', f'-DFD_SIZE={fd.stat().st_size:#x}',
                     '-DPAYLOAD_BASE=0xa8000000'], check=True)
-    subprocess.run([platform / 'bin/llvm-objcopy', '-O', 'binary', shim_object, shim], check=True)
+    subprocess.run(['/opt/homebrew/opt/llvm/bin/llvm-objcopy', '-O', 'binary', shim_object, shim], check=True)
     raw = bytearray(shim.read_bytes() + fd.read_bytes() + payload)
     struct.pack_into('<Q', raw, 16, (len(raw) + 0x1fffff) & ~0x1fffff)
     kernel = out / 'firmware.bin'
-    kernel.write_bytes(gzip.compress(raw, 6) + (platform / 'marble_live.dtb').read_bytes())
+    kernel.write_bytes(gzip.compress(raw, 6, mtime=0) + (platform / 'inputs/marble_live.dtb').read_bytes())
     output = out / name
     subprocess.run([sys.executable, firmware / 'Resources/Scripts/mkbootimg.py',
                     '--kernel', kernel, '--ramdisk', firmware / 'Resources/ramdisk',

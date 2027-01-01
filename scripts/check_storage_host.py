@@ -5,16 +5,16 @@ import os
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
-STACK=ROOT.parent/'UniXNU'
-OUT=ROOT.parents[1]/'cache/persistent_boot/tests/storage'
+from target import BUILD
+OUT=BUILD/'host-tests/storage'
 OUT.mkdir(parents=True,exist_ok=True)
 openssl=Path('/opt/homebrew/include')
 cases=[
-    ('RootLayout',STACK/'drivers/NativeUfs/tests/RootLayout.cpp',[]),
-    ('MarbleLayout',STACK/'drivers/NativeUfs/tests/RootLayout.cpp',['-DNATIVE_UFS_ROOT_PARTITION="unixnu"']),
-    ('RootCommands',STACK/'drivers/NativeUfs/tests/RootCommands.cpp',[]),
-    ('SmmuTakeover',STACK/'drivers/NativeUfs/tests/SmmuTakeover.cpp',[]),
-    ('DataPersistence',STACK/'drivers/NativeRamBlock/Test/persist.cpp',[]),
+    ('RootLayout',ROOT/'drivers/ShengUfs/tests/RootLayout.cpp',[]),
+    ('MarbleLayout',ROOT/'drivers/ShengUfs/tests/RootLayout.cpp',['-DNATIVE_UFS_ROOT_PARTITION="unixnu"']),
+    ('RootCommands',ROOT/'drivers/ShengUfs/tests/RootCommands.cpp',[]),
+    ('SmmuTakeover',ROOT/'drivers/ShengUfs/tests/SmmuTakeover.cpp',[]),
+    ('DataPersistence',ROOT/'drivers/RamBlock/Test/persist.cpp',[]),
 ]
 for name,source,flags in cases:
     binary=OUT/name

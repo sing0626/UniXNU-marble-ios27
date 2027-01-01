@@ -43,7 +43,7 @@ def copy_sources(source, destination, excluded=()):
 
 
 def stage_shared(name, destination):
-    source = DEVICE / 'shared/sources' / name
+    source = DEVICE / 'drivers' / name
     destination = Path(destination)
     inventory = destination.parent / ('.' + destination.name + '.source-files.json')
     current = {str(path.relative_to(source)) for path in source.rglob('*')
@@ -60,7 +60,7 @@ def stage_shared(name, destination):
 
 
 def stage_shared_build(destination):
-    return copy_sources(DEVICE / 'shared/source', destination, ('drivers', 'kits'))
+    return copy_sources(DEVICE / 'kits/UniXNU', destination, ('drivers', 'kits'))
 
 
 def stage_shared_stack(destination):
@@ -75,6 +75,7 @@ def stage_shared_stack(destination):
         stage_shared(name, destination / 'drivers' / target)
     for name in ('ArmSmmu4K', 'AdrenoPM4', 'AdrenoFirmware', 'XnuPrelink'):
         stage_shared(name, destination / 'kits' / name)
+    from target import ROOT
     references = destination / 'refer'
     references.mkdir(exist_ok=True)
     pins = json.loads((DEVICE / 'profiles/references.json').read_text())
@@ -84,7 +85,7 @@ def stage_shared_stack(destination):
             continue
         source = DEVICE.parent / 'UniXNU/refer' / name
         if not source.exists():
-            source = DEVICE.parents[1] / 'outputs/UniXNU_marble/references' / name
+            source = ROOT / 'references' / name
             if not source.exists():
                 source.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.TemporaryDirectory(dir=source.parent) as temp:
