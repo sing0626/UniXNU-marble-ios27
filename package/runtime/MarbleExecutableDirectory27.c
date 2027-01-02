@@ -93,6 +93,25 @@ int native_marble_poster_signature_query(proc_t actor, proc_t target, unsigned o
          operation != CS_OPS_ENTITLEMENTS_BLOB &&
          operation != CS_OPS_DER_ENTITLEMENTS_BLOB) ||
         !csproc_get_platform_binary(actor) || !csproc_get_platform_binary(target)) return 0;
+    {
+        const char *actor_id = csproc_get_identity(actor);
+        const char *target_id = csproc_get_identity(target);
+        if (actor_id && target_id &&
+            !strcmp(actor_id, "com.apple.LocalAuthenticationUIService") &&
+            !strcmp(target_id, "com.apple.coreauthd") &&
+            marble_poster_executable(actor, "/Applications/LocalAuthenticationUIService.app/LocalAuthenticationUIService") &&
+            marble_poster_executable(target, "/System/Library/Frameworks/LocalAuthentication.framework/Support/coreauthd")) {
+            kauth_cred_t actor_cred = kauth_cred_proc_ref(actor);
+            kauth_cred_t target_cred = kauth_cred_proc_ref(target);
+            int same_user = kauth_cred_getuid(actor_cred) == kauth_cred_getuid(target_cred);
+            kauth_cred_unref(&actor_cred);
+            kauth_cred_unref(&target_cred);
+            if (same_user) {
+                __atomic_fetch_add(&marble_poster_signature_queries, 1, __ATOMIC_RELAXED);
+                return 1;
+            }
+        }
+    }
     boolean_t from_host = !strcmp(proc_best_name(actor), "PosterBoard");
     proc_t host = from_host ? actor : target;
     const char *host_id = csproc_get_identity(host);

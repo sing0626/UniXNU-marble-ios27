@@ -40,3 +40,18 @@ def install_ssh(files, cache, hashes):
                                  '-P', '/private/var/run/marble-dropbear.pid'])
     files['daemons/' + label + '.plist'] = (0o644, plistlib.dumps(job))
     cache['LaunchDaemons']['/System/Library/LaunchDaemons/' + label + '.plist'] = job
+
+    slotd_src = INPUTS / 'marble-slotd'
+    if slotd_src.is_file():
+        slotd_work = BUILD / 'slotd' / 'marble-slotd'
+        slotd_work.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(slotd_src, slotd_work)
+        hashes.add(bytes.fromhex(sign_binary(slotd_work, 'org.unixnu.marble.slotd', pagesize=PAGE_SIZE)))
+        files['bin/marble-slotd'] = (0o755, slotd_work.read_bytes())
+        slotd_label = 'org.unixnu.marble.slotd'
+        slotd_job = dict(Label=slotd_label, UserName='root', GroupName='wheel',
+                         RunAtLoad=True, KeepAlive=True, ThrottleInterval=10,
+                         ProcessType='Background',
+                         ProgramArguments=['/usr/libexec/marble-slotd'])
+        files['daemons/' + slotd_label + '.plist'] = (0o644, plistlib.dumps(slotd_job))
+        cache['LaunchDaemons']['/System/Library/LaunchDaemons/' + slotd_label + '.plist'] = slotd_job

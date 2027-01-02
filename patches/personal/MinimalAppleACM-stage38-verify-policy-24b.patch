@@ -1,0 +1,24 @@
+--- a/shared/sources/MinimalAppleACM/MinimalAppleACMAbi.h
++++ b/shared/sources/MinimalAppleACM/MinimalAppleACMAbi.h
+@@ -70,7 +70,7 @@
+ #define MINIMAL_ACM_CREATE_OUTSIZE        21u
+ #define MINIMAL_ACM_CREATE_EXT_LEG_OUT    5u  /* 4B valid=1 + 1B flag */
+ #define MINIMAL_ACM_CREATE_EXT_OUTSIZE    9u  /* 4B valid=1 + 1B flag + 4B info */
+-#define MINIMAL_ACM_VERIFY_POLICY_OUTSIZE 20u /* 4B satisfied=0 + 16B leaf requirement */
++#define MINIMAL_ACM_VERIFY_POLICY_OUTSIZE 24u /* 4B satisfied + 16B leaf req hdr + 4B PasscodeValidated data */
+ #define MINIMAL_ACM_CRED_QUERY_INSIZE     32u /* 8B cmd + 16B handle + 4B credType + 4B purpose/scope */
+ #define MINIMAL_ACM_CRED_QUERY_OUTSIZE    4u  /* 4B uint32_t present (0 or 1) */
+ #define MINIMAL_ACM_SET_DATA_HDR_SIZE     32u /* 8B cmd + 16B handle + 4B type + 4B len */
+--- a/shared/sources/MinimalAppleACM/MinimalAppleACMRegistry.c
++++ b/shared/sources/MinimalAppleACM/MinimalAppleACMRegistry.c
+@@ -554,8 +554,9 @@
+                                  (((ctx->credTypesMask & (1u << 1)) != 0u) &&
+                                   acm_policy_allows_passcode_reuse((const uint8_t *)inBuf, inSize));
+                 write_le32(resp + 0, satisfied ? 1u : 0u);
+-                write_le32(resp + 4, 1u);
++                write_le32(resp + 4, 1u); /* ACMRequirementType PasscodeValidated */
+                 write_le32(resp + 8, satisfied ? 2u : 0u);
++                write_le32(resp + 16, 4u); /* PasscodeValidated requires 4B data payload */
+                 memcpy(outBuf, resp, sizeof(resp));
+                 *inOutSize = sizeof(resp);
+                 return kMinimalACMStatusSuccess;

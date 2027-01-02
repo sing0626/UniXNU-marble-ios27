@@ -83,6 +83,47 @@ void rebootBootloader() {
     OSSafeReleaseNULL(imem); OSSafeReleaseNULL(writer); OSSafeReleaseNULL(observer);
     OSSafeReleaseNULL(config); OSSafeReleaseNULL(core);
 }
+void rebootCold() {
+    IOMemoryMap *core=rebootMap(0xc400000,0x3000), *config=rebootMap(0xc42d000,0x4000);
+    IOMemoryMap *observer=rebootMap(0xc440000,0x80000), *writer=nullptr, *imem=nullptr;
+    if (core && config && observer) {
+        auto *table=reinterpret_cast<volatile uint32_t *>(core->getVirtualAddress());
+        auto *owners=reinterpret_cast<volatile uint32_t *>(config->getVirtualAddress());
+        uint32_t version=table[0];
+        bool v7=version>=0x70000000;
+        unsigned apid=v7 ? 1024 : 512;
+        if (version>=0x50000000) for (unsigned index=0;index<(v7?1024u:512u);++index) {
+            unsigned offset=(v7?0x2000:0x900)+4*index;
+            unsigned owner=(v7?0:0x700)+4*index;
+            if (((table[offset/4]>>8)&0xfff)==0x71 && (owners[owner/4]&7)==0) apid=index;
+        }
+        if (apid<(v7?1024u:512u)) {
+            writer=rebootMap(0xc500000ULL+apid*(v7?0x1000:0x10000),0x1000);
+            if (writer) {
+                auto *rd=reinterpret_cast<volatile uint32_t *>(observer->getVirtualAddress()+apid*(v7?0x20:0x80));
+                auto *wr=reinterpret_cast<volatile uint32_t *>(writer->getVirtualAddress());
+                if (rebootTransfer(rd,(1u<<27)|(0x48u<<4))) {
+                    uint32_t previous=rd[6]&255;
+                    wr[4]=(previous&1);  // clear restart reason bits 1..7 for normal boot
+                    __asm__ volatile("dsb sy" ::: "memory");
+                    (void)rebootTransfer(wr,0x48u<<4);
+                }
+            }
+        }
+        imem=rebootMap(0x146aa000,0x1000);
+        if (imem) {
+            reinterpret_cast<volatile uint32_t *>(imem->getVirtualAddress())[0x65c/4]=0;
+            __asm__ volatile("dsb sy" ::: "memory");
+        }
+    }
+    OSSafeReleaseNULL(imem); OSSafeReleaseNULL(writer); OSSafeReleaseNULL(observer);
+    OSSafeReleaseNULL(config); OSSafeReleaseNULL(core);
+    native_marble_buttons_stop();
+    native_root_block_capture_log();
+    native_runtime_usb_stop();
+    watchdogCall(0x84000009);
+    IOLog("MarbleReboot: cold reset returned\n");
+}
 }
 extern "C" void native_runtime_usb_start(void){
     unsigned mode=0;
@@ -93,3 +134,4 @@ extern "C" void native_runtime_usb_stop(void){native_marble_usb_stop();}
 extern "C" void native_runtime_usb_report(char *out,unsigned size){native_marble_usb_report(out,size);}
 extern "C" bool native_runtime_usb_configured(void){return native_marble_usb_configured();}
 extern "C" void native_marble_reboot_bootloader(void){rebootBootloader();}
+extern "C" void native_marble_reboot_cold(void){rebootCold();}

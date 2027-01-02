@@ -272,8 +272,13 @@ const char *native_marble_ui_environment(vnode_t executable)
     // updates the display name and power state together on the main actor.
     // Keep the feature flag and add AuthCompat for the Apple Account layer
     // (Preferences matches iauth_executable by basename).
-    if (!strcmp(path, "/Applications/Preferences.app/Preferences"))
-        return "DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib";
+    unsigned jb_tweaks = 0;
+    PE_parse_boot_argn("j", &jb_tweaks, sizeof(jb_tweaks));
+    if (!strcmp(path, "/Applications/Preferences.app/Preferences")) {
+        return jb_tweaks == 1
+            ? "DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib:/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleTweakBridge.dylib"
+            : "DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib";
+    }
     if (launch_services_executable(path))
         return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleSystemContent.dylib";
     if (power_thread_profile(path))
@@ -286,19 +291,35 @@ const char *native_marble_ui_environment(vnode_t executable)
     if (!strcmp(path, "/usr/libexec/driverkitd"))
         return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleExecutablePath.dylib";
     bool layout = phone_ui_executable(path), appsync = appsync_executable(path), iauth = iauth_executable(path);
+    bool tweak_ui = jb_tweaks == 1 && (
+        !strcmp(path, "/System/Library/CoreServices/SpringBoard.app/SpringBoard") ||
+        (!strncmp(path, "/Applications/", sizeof("/Applications/") - 1) &&
+         !strnstr(path, ".appex/", MAXPATHLEN) &&
+         !strnstr(path, ".xpc/", MAXPATHLEN) &&
+         strcmp(path, "/Applications/PosterBoard.app/PosterBoard") != 0 &&
+         strcmp(path, "/Applications/InputUI.app/InputUI") != 0));
     if (!layout && !appsync && !iauth) return NULL;
-    IOLog("MarbleUI environment path=%s iauth=%d\n", path, iauth);
+    IOLog("MarbleUI environment path=%s iauth=%d tweak_ui=%d\n", path, iauth, tweak_ui);
     if (appsync && iauth) {
+        if (layout && tweak_ui)
+            return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/UniXNUAppSync.dylib:/usr/lib/AuthCompat.dylib:/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleTweakBridge.dylib";
         return layout ? "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/UniXNUAppSync.dylib:/usr/lib/AuthCompat.dylib" :
             "DYLD_INSERT_LIBRARIES=/usr/lib/UniXNUAppSync.dylib:/usr/lib/AuthCompat.dylib";
     }
     if (appsync) {
+        if (layout && tweak_ui)
+            return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/UniXNUAppSync.dylib:/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleTweakBridge.dylib";
         return layout ? "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/UniXNUAppSync.dylib" :
             "DYLD_INSERT_LIBRARIES=/usr/lib/UniXNUAppSync.dylib";
     }
-    if (layout && iauth)
-        return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/AuthCompat.dylib";
+    if (layout && iauth) {
+        return tweak_ui
+            ? "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/AuthCompat.dylib:/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleTweakBridge.dylib"
+            : "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/usr/lib/AuthCompat.dylib";
+    }
     if (iauth)
         return "DYLD_INSERT_LIBRARIES=/usr/lib/AuthCompat.dylib";
-    return "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib";
+    return tweak_ui
+        ? "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib:/System/Library/Extensions/NativeAdrenoMetal.bundle/MarbleTweakBridge.dylib"
+        : "DYLD_INSERT_LIBRARIES=/System/Library/Extensions/NativeAdrenoMetal.bundle/MarblePhoneUI.dylib";
 }

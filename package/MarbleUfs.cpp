@@ -29,6 +29,9 @@ extern "C" {
 #include "MarbleStorageCore.h"
 #include "MarbleUfs.h"
 #include "MarbleRtc.h"
+#include <sys/kauth.h>
+#include <sys/sysctl.h>
+#include "MarbleSlotCore.h"
 
 extern "C" {
 uint8_t marble_rtc_header_before[4096];
@@ -932,7 +935,99 @@ static void storeAccount(volatile uint64_t *ops, volatile uint64_t *ticks, uint6
     break;
   }
 }
+
+// ---- Bounded helpers for MarbleSlotCtl.inc (LUN 0 sda & LUN 4 sde GPT + bBootLunEn) ----
+static IOReturn slotReadCapacity4k(uint8_t lun, uint64_t *totalBlocks) {
+  if (!gHost.ready || !totalBlocks || (lun != 0 && lun != 4)) return kIOReturnBadArgument;
+  bool pooled;
+  const UfsSlot slot = hostSlotTake(&pooled);
+  uint8_t cdb[10] = { 0x25 };
+  uint32_t scsi = 0;
+  IOReturn st = kIOReturnError;
+  for (unsigned attempt = 0;; ++attempt) {
+    st = hostScsiDir(slot, lun, cdb, 10, 2, 8, 2000000, &scsi);
+    if (!hostRetryable(st, scsi, attempt)) break;
+  }
+  if (st == kIOReturnSuccess) {
+    const uint32_t lastLba = loadBe32(slot.data);
+    const uint32_t blkLen = loadBe32(slot.data + 4);
+    if (blkLen != 4096u || lastLba == 0 || lastLba == 0xffffffffu) st = kIOReturnUnsupported;
+    else *totalBlocks = uint64_t(lastLba) + 1ULL;
+  }
+  hostSlotGive(slot, pooled);
+  return st;
 }
+
+static IOReturn slotRead4k(uint8_t lun, uint64_t lba, uint32_t blocks, void *dst) {
+  if (!gHost.ready || !dst || (lun != 0 && lun != 4) || blocks == 0 || blocks > 16) return kIOReturnBadArgument;
+  return hostRead4k(lun, lba, blocks, dst);
+}
+
+static IOReturn slotWrite4k(uint8_t lun, uint64_t lba, uint32_t blocks, const void *src,
+                            uint64_t minLba, uint64_t maxLba) {
+  if (!gHost.ready || !src || (lun != 0 && lun != 4) || blocks == 0 || blocks > 16) return kIOReturnBadArgument;
+  if (lba < minLba || lba > maxLba || blocks - 1 > maxLba - lba || lba > 0xffffffffULL) return kIOReturnBadArgument;
+  if (blocks * 4096u > kDataMax) return kIOReturnBadArgument;
+  bool pooled;
+  const UfsSlot slot = hostSlotTake(&pooled);
+  memcpy(slot.data, src, blocks * 4096u);
+  uint8_t cdb[10] = { 0x2a, 0x08, uint8_t(lba >> 24), uint8_t(lba >> 16), uint8_t(lba >> 8), uint8_t(lba),
+                      0, uint8_t(blocks >> 8), uint8_t(blocks), 0 };
+  uint32_t scsi = 0;
+  IOReturn st = kIOReturnError;
+  for (unsigned attempt = 0;; ++attempt) {
+    st = hostScsiDir(slot, lun, cdb, 10, 1, blocks * 4096u, 15000000, &scsi);
+    if (!hostRetryable(st, scsi, attempt)) break;
+  }
+  hostSlotGive(slot, pooled);
+  return st;
+}
+
+static IOReturn slotSyncLun(uint8_t lun) {
+  if (!gHost.ready || (lun != 0 && lun != 4)) return kIOReturnBadArgument;
+  bool pooled;
+  const UfsSlot slot = hostSlotTake(&pooled);
+  uint8_t cdb[10] = { 0x35 };
+  uint32_t scsi = 0;
+  IOReturn st = kIOReturnError;
+  for (unsigned attempt = 0;; ++attempt) {
+    st = hostScsiDir(slot, lun, cdb, 10, 0, 0, 10000000, &scsi);
+    if (!hostRetryable(st, scsi, attempt)) break;
+  }
+  hostSlotGive(slot, pooled);
+  return st;
+}
+
+static IOReturn slotQueryAttr(bool write, uint8_t idn, uint32_t *val) {
+  if (!gHost.ready || !val || idn != 0x00) return kIOReturnBadArgument;  // bBootLunEn ONLY
+  if (write && *val != 1u && *val != 2u) return kIOReturnBadArgument;
+  bool pooled;
+  const UfsSlot slot = hostSlotTake(&pooled);
+  if (!hostClearUcd(slot)) { hostSlotGive(slot, pooled); return kIOReturnNotReady; }
+  uint8_t *ucd = slot.ucd;
+  const uint8_t tag = static_cast<uint8_t>(slot.entry);
+  const uint8_t opcode = write ? 0x04 : 0x03;  // WRITE_ATTR / READ_ATTR
+  ucd[0] = 0x16;                               // QUERY REQUEST
+  ucd[3] = tag;
+  ucd[5] = write ? 0x81 : 0x01;                // standard write / read request
+  ucd[12] = opcode;
+  ucd[13] = idn;
+  if (write) putBe32(ucd + 20, *val);
+  uint32_t ocs = 0xf;
+  IOReturn st = hostSubmit(slot, 0, 0, 500000, &ocs);
+  if (st == kIOReturnSuccess) st = hostResponseHeader(slot, 0x36, 0, tag);
+  if (st == kIOReturnSuccess) {
+    const uint8_t *rsp = ucd + kRspOffset;
+    if (rsp[12] != opcode || rsp[13] != idn || rsp[14] || rsp[15]) st = hostProtocolError(5);
+    else if (rsp[6] != 0) st = kIOReturnError;
+    else if (!write) *val = loadBe32(rsp + 20);
+  }
+  hostSlotGive(slot, pooled);
+  return st;
+}
+}
+
+static void marbleSlotCtlRegister();
 
 extern "C" bool marble_ufs_start(void) {
   const char *why = "";
@@ -970,7 +1065,9 @@ extern "C" bool marble_ufs_start(void) {
     4096, 4096);
   if (!gRtcDesc) return false;
   gRtcScratch = static_cast<uint8_t *>(gRtcDesc->getBytesNoCopy());
-  return gRtcScratch != nullptr;
+  if (!gRtcScratch) return false;
+  marbleSlotCtlRegister();
+  return true;
 }
 
 extern "C" uint64_t marble_ufs_root_bytes(unsigned index) {
@@ -1153,3 +1250,5 @@ extern "C" void marble_ufs_stats_text(char *out, size_t size) {
            gHost.poisoned ? 1U : 0U, gHost.poisoned ? gRootDiagnostic.result : 0U,
            gHost.poisoned ? gRootDiagnostic.opcode : 0U);
 }
+
+#include "MarbleSlotCtl.inc"
